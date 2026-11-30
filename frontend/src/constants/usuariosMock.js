@@ -15,6 +15,7 @@
 // al crear la cuenta, y se envian a su correo. Despues nadie las ve, ni el administrador.
 //
 // enBackend: la cuenta existe en el seed del backend y se autentica contra la API.
+// Si el backend no responde, tambien se autentica aqui (con la contraseña 1234 del seed).
 // Las demas se autentican aqui (autenticarLocal) hasta que el backend las tenga.
 import { ROLES, TIPOS_RESIDENTE } from './permisos';
 import { EMPLEADOS_MOCK } from './personalMock';
@@ -24,9 +25,9 @@ export const PASSWORD_INICIAL = '1234';
 
 export const USUARIOS_MOCK = [
     // nombre: en el seed del backend dice 'Administrador General'; conviene cambiarlo alli a 'Oscar Montenegro'
-    { id: 1, username: 'usuario1', nombre: 'Oscar Montenegro', email: 'admin@nexa.bo', celular: '71456230', rol: ROLES.ADMINISTRADOR, empleadoId: 'EM-001', personaId: null, activo: true, enBackend: true },
-    { id: 2, username: 'usuario2', nombre: 'Miembro del Directorio', email: 'directorio@nexa.bo', celular: '', rol: ROLES.DIRECTORIO, empleadoId: null, personaId: null, activo: true, enBackend: true },
-    { id: 3, username: 'usuario3', nombre: 'Usuario de Consulta', email: 'consulta@nexa.bo', celular: '', rol: ROLES.CONSULTA, empleadoId: null, personaId: null, activo: true, enBackend: true },
+    { id: 1, username: 'usuario1', nombre: 'Oscar Montenegro', email: 'admin@nexa.bo', celular: '71456230', rol: ROLES.ADMINISTRADOR, empleadoId: 'EM-001', personaId: null, activo: true, enBackend: true, password: PASSWORD_INICIAL },
+    { id: 2, username: 'usuario2', nombre: 'Miembro del Directorio', email: 'directorio@nexa.bo', celular: '', rol: ROLES.DIRECTORIO, empleadoId: null, personaId: null, activo: true, enBackend: true, password: PASSWORD_INICIAL },
+    { id: 3, username: 'usuario3', nombre: 'Usuario de Consulta', email: 'consulta@nexa.bo', celular: '', rol: ROLES.CONSULTA, empleadoId: null, personaId: null, activo: true, enBackend: true, password: PASSWORD_INICIAL },
 ];
 
 // ------------------------------------------------------------
@@ -155,14 +156,16 @@ export const restablecerPassword = (id) => {
 //  LOGIN LOCAL (cuentas que todavia no existen en el backend)
 //  Devuelve null si la cuenta se valida en el backend, o
 //  { estado: 'ok' | 'inactivo' | 'incorrecto', user? }.
+//  Con { sinBackend: true } valida tambien las cuentas del seed
+//  (se usa cuando el backend no responde).
 // ------------------------------------------------------------
 // Se puede entrar con el usuario o con el correo (igual que en el backend)
-export const autenticarLocal = (identificador, password) => {
+export const autenticarLocal = (identificador, password, { sinBackend = false } = {}) => {
     const id = String(identificador ?? '').trim().toLowerCase();
     const u = USUARIOS_MOCK.find((x) => x.username === id || (x.email && x.email.toLowerCase() === id));
     if (!u) return null;
     if (!u.activo) return { estado: 'inactivo' };
-    if (u.enBackend) return null;
+    if (u.enBackend && !sinBackend) return null;
     if (u.password !== password) return { estado: 'incorrecto' };
     return {
         estado: 'ok',

@@ -15,7 +15,6 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import SettingsIcon from '@mui/icons-material/Settings';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
-import PaidIcon from '@mui/icons-material/Paid';
 import BadgeIcon from '@mui/icons-material/Badge';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import CredencialesDialog from '../../components/CredencialesDialog';

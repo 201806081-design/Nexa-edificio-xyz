@@ -56,10 +56,10 @@ integre el backend.
   comunicados, reportes, etc.).
 - Viven **en memoria**: lo que se registra o edita se pierde al recargar la
   página.
-- **Lo único que usa el backend es el login de las cuentas del seed**
-  (`usuario1`, `usuario2`, `usuario3`), que se valida con `POST /api/auth/login`.
-  Por eso, para entrar al sistema con esas cuentas el backend tiene que estar
-  corriendo. Las credenciales están en [../backend/README.md](../backend/README.md).
+- **El sistema funciona sin el backend.** Lo único que intenta usar la API es
+  el login de las cuentas del seed (`usuario1`, `usuario2`, `usuario3`, contraseña
+  `1234`), con `POST /api/auth/login`. Si el backend no responde, esas cuentas
+  entran con los mocks. Si el backend está corriendo, se respeta su respuesta.
 - Las cuentas creadas desde el frontend (residentes y usuarios nuevos) se
   validan con los mocks ([src/constants/usuariosMock.js](src/constants/usuariosMock.js)),
   con la contraseña inicial `1234`.

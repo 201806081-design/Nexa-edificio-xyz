@@ -116,7 +116,7 @@ const StatMini = ({ label, value, color = '#1a2733', bg = '#fff', border = '#E2E
     </Box>
 );
 
-const ExpensaCard = ({ periodo, tipo, base, agua, m3Agua, mora, mesesMora, total, pagadoAntes = 0, chipExtra }) => {
+const ExpensaCard = ({ periodo, base, agua, m3Agua, mora, mesesMora, total, pagadoAntes = 0, chipExtra }) => {
     const esVencida = mora > 0;
     return (
         <Paper sx={{ p: 2, mb: 2, bgcolor: '#F8FAFC', borderLeft: `4px solid ${esVencida ? '#D9534F' : '#1F5F8B'}` }}>

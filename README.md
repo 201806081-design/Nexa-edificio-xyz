@@ -104,7 +104,7 @@ El backend escucha en el puerto 8000 y la interfaz de Vite en el 5173. Las
 credenciales de prueba se documentan en [backend/README.md](./backend/README.md).
 
 > **Estado actual del frontend:** casi todas las pantallas usan datos de prueba
-> (mocks) en memoria. Del backend solo se usa el login de las cuentas del seed.
+> (mocks) en memoria y la interfaz funciona aunque el backend no esté corriendo.
 > El detalle está en [frontend/README.md](./frontend/README.md).
 
 ## Primeros pasos (setup del repositorio)
