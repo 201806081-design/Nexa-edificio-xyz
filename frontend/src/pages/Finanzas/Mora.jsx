@@ -131,6 +131,8 @@ export default function Mora() {
     const draftFijo = cfgDraft.metodo === METODOS_MORA.MONTO_FIJO;
     // Total vencido = suma de los pendientes (no de la deuda actual total)
     const totalVencido = filas.reduce((acc, f) => acc + f.pendiente, 0);
+    const totalActual = filas.reduce((acc, f) => acc + f.deudaActual, 0);
+    const totalPagado = filas.reduce((acc, f) => acc + f.pagado, 0);
 
     const abrirConfig = () => {
         // Siempre leer el ultimo valor compartido (por si lo cambiaron en Configuracion financiera)
@@ -203,23 +205,36 @@ export default function Mora() {
             <Paper sx={{ p: 3, borderRadius: 2, mb: 2 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>Deudas vencidas</Typography>
                 <Box sx={{ overflowX: 'auto' }}>
-                    <Table size="small" sx={{ minWidth: 820 }}>
+                    <Table size="small" sx={{ minWidth: 1000 }}>
                         <TableHead>
+                            {/* Grupos: lo que genera la mora | lo que se debe hoy */}
+                            <TableRow sx={{ bgcolor: '#F1F5FA' }}>
+                                <TableCell colSpan={2} />
+                                <TableCell colSpan={4} align="center" sx={{ fontWeight: 700, color: '#8A5A00', bgcolor: '#FDF0D5', borderLeft: '2px solid #fff' }}>
+                                    Calculo de la mora
+                                </TableCell>
+                                <TableCell colSpan={3} align="center" sx={{ fontWeight: 700, color: '#1F5F8B', bgcolor: '#E4EEF5', borderLeft: '2px solid #fff' }}>
+                                    Saldo
+                                </TableCell>
+                                <TableCell />
+                            </TableRow>
                             <TableRow sx={{ bgcolor: '#F1F5FA' }}>
                                 <TableCell><strong>Dpto.</strong></TableCell>
                                 <TableCell><strong>Periodo</strong></TableCell>
-                                <TableCell><strong>Deuda original</strong></TableCell>
-                                <TableCell><strong>Meses</strong></TableCell>
-                                <TableCell><strong>Tasa</strong></TableCell>
-                                <TableCell><strong>Interes</strong></TableCell>
-                                <TableCell><strong>Deuda actual</strong></TableCell>
+                                <TableCell align="right"><strong>Deuda original</strong></TableCell>
+                                <TableCell align="center"><strong>Meses de atraso</strong></TableCell>
+                                <TableCell align="center"><strong>Tasa</strong></TableCell>
+                                <TableCell align="right"><strong>Interes</strong></TableCell>
+                                <TableCell align="right"><strong>Deuda actual</strong></TableCell>
+                                <TableCell align="right"><strong>Pagos y anticipos</strong></TableCell>
+                                <TableCell align="right"><strong>Deuda total</strong></TableCell>
                                 <TableCell align="center"><strong>Accion</strong></TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>
                             {filas.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={8} align="center" sx={{ color: '#2E9D78', fontWeight: 600, py: 3 }}>
+                                    <TableCell colSpan={10} align="center" sx={{ color: '#2E9D78', fontWeight: 600, py: 3 }}>
                                         ✓ Sin deudas vencidas pendientes. Todas las moras fueron cubiertas.
                                     </TableCell>
                                 </TableRow>
@@ -227,18 +242,15 @@ export default function Mora() {
                                 <TableRow key={f.id}>
                                     <TableCell>{f.depto}</TableCell>
                                     <TableCell>{f.periodo}</TableCell>
-                                    <TableCell>{formatBs(f.deudaOriginal)}</TableCell>
-                                    <TableCell>{f.meses}</TableCell>
-                                    <TableCell>{valorMora(config)}</TableCell>
-                                    <TableCell sx={{ color: '#D9534F', fontWeight: 600 }}>{formatBs(f.interes)}</TableCell>
-                                    <TableCell sx={{ color: '#D9534F', fontWeight: 700 }}>
-                                        {formatBs(f.deudaActual)}
-                                        {f.pagado > 0 && (
-                                            <Typography variant="caption" sx={{ display: 'block', color: '#2E9D78', fontWeight: 600 }}>
-                                                − {formatBs(f.pagado)} pagado
-                                            </Typography>
-                                        )}
+                                    <TableCell align="right">{formatBs(f.deudaOriginal)}</TableCell>
+                                    <TableCell align="center">{f.meses}</TableCell>
+                                    <TableCell align="center">{valorMora(config)}</TableCell>
+                                    <TableCell align="right" sx={{ color: '#D9534F', fontWeight: 600 }}>{formatBs(f.interes)}</TableCell>
+                                    <TableCell align="right" sx={{ fontWeight: 600 }}>{formatBs(f.deudaActual)}</TableCell>
+                                    <TableCell align="right" sx={{ color: f.pagado > 0 ? '#2E9D78' : 'text.secondary', fontWeight: 600 }}>
+                                        {f.pagado > 0 ? `− ${formatBs(f.pagado)}` : '—'}
                                     </TableCell>
+                                    <TableCell align="right" sx={{ color: '#D9534F', fontWeight: 700 }}>{formatBs(f.pendiente)}</TableCell>
                                     <TableCell align="center">
                                         <IconButton onClick={(e) => abrirMenu(e, f)}>
                                             <MoreVertIcon />
@@ -252,8 +264,15 @@ export default function Mora() {
             </Paper>
 
             {/* Total de la deuda vencida */}
-            <Paper sx={{ p: 2.5, borderRadius: 2, mb: 2, bgcolor: '#FBEAE9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Typography sx={{ fontWeight: 700, color: '#D9534F' }}>Total de deuda vencida</Typography>
+            <Paper sx={{ p: 2.5, borderRadius: 2, mb: 2, bgcolor: '#FBEAE9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <Box>
+                    <Typography sx={{ fontWeight: 700, color: '#D9534F' }}>Total de deuda vencida</Typography>
+                    {totalPagado > 0 && (
+                        <Typography variant="caption" color="text.secondary">
+                            Deuda actual {formatBs(totalActual)} − pagos y anticipos {formatBs(totalPagado)}
+                        </Typography>
+                    )}
+                </Box>
                 <Typography variant="h3" sx={{ fontWeight: 700, color: '#D9534F' }}>{formatBs(totalVencido)}</Typography>
             </Paper>
 
@@ -432,14 +451,18 @@ export default function Mora() {
                                 <Typography variant="body2" sx={{ fontWeight: 600 }}>Interes acumulado</Typography>
                                 <Typography variant="body2" sx={{ fontWeight: 700, color: '#D9534F' }}>{formatBs(detalle.interes)}</Typography>
                             </Box>
-                            {detalle.pagado > 0 && (
-                                <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
-                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>Pagado</Typography>
-                                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2E9D78' }}>− {formatBs(detalle.pagado)}</Typography>
-                                </Box>
-                            )}
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
-                                <Typography variant="body2" sx={{ fontWeight: 700 }}>{detalle.pagado > 0 ? 'Saldo pendiente' : 'Deuda actual'}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>Deuda actual (original + interes)</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>{formatBs(detalle.deudaActual)}</Typography>
+                            </Box>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>Pagos y anticipos</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: detalle.pagado > 0 ? '#2E9D78' : 'text.secondary' }}>
+                                    {detalle.pagado > 0 ? `− ${formatBs(detalle.pagado)}` : '—'}
+                                </Typography>
+                            </Box>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.5, borderTop: '1px dashed #CFDCEA', mt: 0.5, pt: 0.75 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>Deuda total</Typography>
                                 <Typography variant="h3" sx={{ fontWeight: 700, color: '#D9534F' }}>{formatBs(detalle.pendiente)}</Typography>
                             </Box>
                         </DialogContent>
