@@ -51,6 +51,16 @@ export default function AnticipoRegistrado() {
                     </Box>
                 </Box>
 
+                {d.aplicado > 0 && (
+                    <Box sx={{ bgcolor: '#FDF0D5', borderRadius: 2, p: 2, mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                        <Box>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>Aplicado a deudas pendientes</Typography>
+                            <Typography variant="caption" color="text.secondary">{(d.periodos || []).join(', ')}</Typography>
+                        </Box>
+                        <Typography variant="h3" sx={{ fontWeight: 700, color: '#B6802A' }}>− {formatBs(d.aplicado)}</Typography>
+                    </Box>
+                )}
+
                 <Box sx={{ bgcolor: '#E4EEF5', borderRadius: 2, p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>Nuevo credito disponible</Typography>
                     <Typography variant="h3" sx={{ fontWeight: 700, color: '#2E9D78' }}>{formatBs(d.nuevoCredito)}</Typography>

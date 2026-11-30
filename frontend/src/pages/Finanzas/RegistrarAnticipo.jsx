@@ -9,9 +9,17 @@ import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { MEDIOS_PAGO, HISTORIAL_ANTICIPOS } from '../../constants/pagosMock';
-import { DEPARTAMENTOS_ACTIVOS, EXPENSAS_MOCK } from '../../constants/expensasMock';
+import { DEPARTAMENTOS_ACTIVOS } from '../../constants/expensasMock';
 import { formatBs } from '../../constants/finanzasMock';
 import { cuentaPrincipal, etiquetaCuenta, codigoCuenta } from '../../constants/cajaBancosMock';
+import { aplicarCreditoADeudas, deudaCobrableDe } from '../../constants/creditosMock';
+import { calcularDeudas } from '../../constants/deudasMock';
+
+// Fecha de hoy para el campo de fecha: '2026-11-30'
+const hoyIso = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const fechaBonita = (iso) => {
     if (!iso) return '';
@@ -60,7 +68,7 @@ const REF_CONFIG = {
 export default function RegistrarAnticipo() {
     const navigate = useNavigate();
     const [deptoId, setDeptoId] = useState('');
-    const [fecha, setFecha] = useState('2026-10-19');
+    const [fecha, setFecha] = useState(hoyIso);
     const [monto, setMonto] = useState('');
     const [medio, setMedio] = useState('Transferencia');
     const [referencia, setReferencia] = useState('');
@@ -73,9 +81,9 @@ export default function RegistrarAnticipo() {
             const creditoAnterior = HISTORIAL_ANTICIPOS
                 .filter((a) => a.depto === d.id)
                 .reduce((s, a) => s + (a.credito || 0), 0);
-            const saldoPendiente = EXPENSAS_MOCK
-                .filter((e) => e.depto === d.id && e.estado !== 'Pagada')
-                .reduce((s, e) => s + Math.max(0, (e.total || e.monto || 0) - (e.pagado || 0)), 0);
+            // Deuda de hoy (con mora), igual que en Mora e intereses y Estado de cuenta
+            const deudas = calcularDeudas().filter((x) => x.depto === d.id);
+            const saldoPendiente = deudas.reduce((s, x) => s + x.pendiente, 0);
             return {
                 id: d.id,
                 etiqueta: `${d.id} — ${d.responsable}`,
@@ -83,6 +91,8 @@ export default function RegistrarAnticipo() {
                 tipo: d.tipo,
                 creditoAnterior,
                 saldoPendiente,
+                tieneVencida: deudas.some((x) => x.vencida),
+                deudaCobrable: deudaCobrableDe(d.id),
             };
         });
     }, []);
@@ -90,7 +100,9 @@ export default function RegistrarAnticipo() {
     const depto = deptosDisponibles.find((d) => d.id === deptoId);
     const creditoAnterior = depto ? depto.creditoAnterior : 0;
     const montoNum = Number(monto) || 0;
-    const nuevoCredito = creditoAnterior + montoNum;
+    // El anticipo paga primero las deudas que ya se pueden cobrar; lo que sobra queda a favor
+    const seAplica = depto ? Math.min(creditoAnterior + montoNum, depto.deudaCobrable) : 0;
+    const nuevoCredito = Math.round((creditoAnterior + montoNum - seAplica) * 100) / 100;
     const refCfg = REF_CONFIG[medio] || REF_CONFIG['Transferencia'];
     const responsable = depto ? depto.responsable : '';
 
@@ -136,8 +148,13 @@ export default function RegistrarAnticipo() {
             recibido: montoNum, aplicado: 0, credito: montoNum, estado: 'Disponible',
             aplicaciones: [],
         });
+        // Si el depto debe, el saldo a favor paga esas deudas en este momento
+        const { aplicado, periodos } = aplicarCreditoADeudas(depto.id, fechaBonita(fecha));
+        const creditoFinal = HISTORIAL_ANTICIPOS
+            .filter((a) => a.depto === depto.id)
+            .reduce((s, a) => s + (a.credito || 0), 0);
         navigate('/finanzas/pagos/anticipo/registrado', {
-            state: { detalle: { codigo, departamento: depto.id, fecha: fechaBonita(fecha), monto: montoNum, nuevoCredito, medio, referencia, pagadoPor: pagadoPor || responsable } },
+            state: { detalle: { codigo, departamento: depto.id, fecha: fechaBonita(fecha), monto: montoNum, nuevoCredito: creditoFinal, aplicado, periodos, medio, referencia, pagadoPor: pagadoPor || responsable } },
         });
     };
 
@@ -173,9 +190,17 @@ export default function RegistrarAnticipo() {
                         <Box sx={{ border: '1px solid #CFDCEA', borderRadius: 2, p: 2, mb: 2 }}>
                             <Typography variant="body2" color="text.secondary">Responsable del departamento</Typography>
                             <Typography variant="body2" sx={{ fontWeight: 700 }}>{responsable || '—'}</Typography>
-                            <Typography variant="body2" sx={{ fontWeight: 700, color: '#2E9D78', mt: 0.5 }}>
-                                Saldo pendiente: {formatBs(depto.saldoPendiente)} — Sin deuda vencida
+                            <Typography variant="body2" sx={{ fontWeight: 700, color: depto.tieneVencida ? '#D9534F' : '#2E9D78', mt: 0.5 }}>
+                                {depto.saldoPendiente > 0
+                                    ? `Deuda pendiente: ${formatBs(depto.saldoPendiente)}${depto.tieneVencida ? ' — con deuda vencida' : ''}`
+                                    : 'Sin deudas pendientes'}
                             </Typography>
+                            {depto.deudaCobrable > 0 && (
+                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                                    El anticipo se aplica primero a esta deuda (de la mas antigua a la mas reciente).
+                                    Lo que sobre queda como saldo a favor para las proximas expensas.
+                                </Typography>
+                            )}
                             {creditoAnterior > 0 && (
                                 <Typography variant="body2" sx={{ fontWeight: 700, color: 'primary.main', mt: 0.5 }}>
                                     Credito a favor actual: {formatBs(creditoAnterior)}
@@ -317,6 +342,12 @@ export default function RegistrarAnticipo() {
                         <Typography variant="body2" color="text.secondary">Credito anterior</Typography>
                         <Typography variant="body2" sx={{ fontWeight: 700 }}>{formatBs(creditoAnterior)}</Typography>
                     </Box>
+                    {seAplica > 0 && (
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 1 }}>
+                            <Typography variant="body2" color="text.secondary">Se aplica a deudas pendientes</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 700, color: '#B6802A' }}>− {formatBs(seAplica)}</Typography>
+                        </Box>
+                    )}
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 1 }}>
                         <Typography variant="body2" sx={{ fontWeight: 700 }}>Nuevo credito</Typography>
                         <Typography variant="h3" sx={{ fontWeight: 700, color: '#2E9D78' }}>{formatBs(nuevoCredito)}</Typography>
