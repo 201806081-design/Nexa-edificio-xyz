@@ -1,0 +1,265 @@
+// ============================================================
+//  PLANES DE CUOTAS (requisito 5.2: pagos parciales en cuotas)
+//
+//  Un depto con deuda acumulada (ej. Bs 1.000) la paga en n cuotas
+//  (configurable), mensuales o semanales, aparte de las expensas que
+//  se siguen generando cada mes (esas se pagan normal en Registrar pago).
+//
+//  Al crear el plan se toman TODAS las deudas cobrables del depto
+//  (con su mora hasta hoy) y se marcan con e.plan = { id, congeladaHasta }.
+//
+//  Interes durante el plan (lo elige el administrador):
+//    - Congelado (por defecto): la deuda queda fija el dia del plan.
+//      Cuotas iguales. Si una cuota se paga tarde, esa cuota lleva un
+//      recargo con la regla de mora vigente (porcentaje o monto fijo).
+//    - Sigue corriendo: la mora sigue calculandose con la regla de
+//      siempre (sobre la deuda total o solo sobre lo que falta, segun
+//      Configurar mora). Las cuotas que faltan se recalculan:
+//      saldo de hoy / cuotas que faltan.
+//
+//  Pagar una cuota crea una fila en PAGOS_MOCK (entra al flujo de caja,
+//  Caja y bancos, Estado de cuenta) y abona a las expensas del plan,
+//  de la mas antigua a la mas reciente.
+//  PENDIENTE BACKEND: /api/financiero/planes-cuotas
+// ============================================================
+
+import { EXPENSAS_MOCK } from './expensasMock';
+import { PAGOS_MOCK } from './pagosMock';
+import { calcularDeudas, situacionExpensa, registrarAbono, round2, periodoKey, fechaDeTexto } from './deudasMock';
+import { CONFIG_MORA, montoConMora } from './moraMock';
+import { responsableDe, vincularResponsable } from './edificioMock';
+
+export const FRECUENCIAS = { MENSUAL: 'Mensual', SEMANAL: 'Semanal' };
+export const MODOS_INTERES = { CONGELADO: 'congelado', CONTINUA: 'continua' };
+export const TEXTO_MODO_INTERES = {
+    [MODOS_INTERES.CONGELADO]: 'Interes congelado',
+    [MODOS_INTERES.CONTINUA]: 'Interes sigue corriendo',
+};
+export const AYUDA_MODO_INTERES = {
+    [MODOS_INTERES.CONGELADO]: 'La deuda queda fija hoy y las cuotas son iguales. Solo una cuota pagada tarde lleva recargo por mora.',
+    [MODOS_INTERES.CONTINUA]: 'La mora sigue calculandose con la regla de Configurar mora. Las cuotas que faltan se recalculan con el saldo de cada dia.',
+};
+export const LIMITES_CUOTAS = { min: 2, max: 24 };
+
+export const PLANES_CUOTAS = [];
+
+// ------------------------------------------------------------
+//  Fechas
+// ------------------------------------------------------------
+const dos = (n) => String(n).padStart(2, '0');
+export const fechaTexto = (d) => `${dos(d.getDate())}/${dos(d.getMonth() + 1)}/${d.getFullYear()}`;
+const inicioDia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+// Fecha de la cuota k (0 = primera). Mensual: mismo dia de cada mes (o el ultimo si no existe).
+export const fechaCuota = (primera, frecuencia, k) => {
+    if (frecuencia === FRECUENCIAS.SEMANAL) {
+        return new Date(primera.getFullYear(), primera.getMonth(), primera.getDate() + 7 * k);
+    }
+    const ultimoDia = new Date(primera.getFullYear(), primera.getMonth() + k + 1, 0).getDate();
+    return new Date(primera.getFullYear(), primera.getMonth() + k, Math.min(primera.getDate(), ultimoDia));
+};
+
+// Primera cuota sugerida: dentro de un mes o de una semana
+export const primeraCuotaSugerida = (frecuencia, hoy = new Date()) => fechaCuota(inicioDia(hoy), frecuencia, 1);
+
+// Meses de atraso de una cuota: desde el dia siguiente a su vencimiento, uno por cada mes o fraccion
+const mesesDeAtraso = (vence, hoy) => {
+    const dias = Math.floor((inicioDia(hoy) - inicioDia(vence)) / 86400000);
+    return dias > 0 ? Math.floor((dias - 1) / 30) + 1 : 0;
+};
+
+// Reparte un total en n montos iguales; la ultima cuota ajusta los centavos
+export const repartir = (total, n) => {
+    const cantidad = Math.max(1, Number(n) || 1);
+    const cuota = Math.floor((total / cantidad) * 100) / 100;
+    return Array.from({ length: cantidad }, (_, i) => (i === cantidad - 1 ? round2(total - cuota * (cantidad - 1)) : cuota));
+};
+
+// Calendario para la vista previa al crear el plan
+export const calendarioCuotas = ({ total, nCuotas, primera, frecuencia }) => repartir(total, nCuotas)
+    .map((monto, k) => ({ numero: k + 1, vence: fechaTexto(fechaCuota(primera, frecuencia, k)), monto }));
+
+// ------------------------------------------------------------
+//  Consultas
+// ------------------------------------------------------------
+export const planActivoDe = (depto) => PLANES_CUOTAS.find((p) => p.depto === String(depto) && p.estado === 'Activo') ?? null;
+
+// Deudas que pueden entrar a un plan: cobrables (con el agua registrada) y que no esten en otro plan
+export const deudasParaPlan = (depto, hoy = new Date()) => calcularDeudas({ hoy })
+    .filter((d) => d.depto === String(depto) && d.cobrable)
+    .sort((a, b) => periodoKey(a.periodo) - periodoKey(b.periodo));
+
+const expensasDe = (plan) => plan.expensaIds
+    .map((id) => EXPENSAS_MOCK.find((e) => e.id === id))
+    .filter(Boolean)
+    .sort((a, b) => periodoKey(a.periodo) - periodoKey(b.periodo));
+
+// Lo que falta pagar del plan hoy (sin recargos de cuotas atrasadas)
+export const saldoPlan = (plan, hoy = new Date()) => round2(expensasDe(plan)
+    .reduce((s, e) => s + situacionExpensa(e, { hoy }).pendiente, 0));
+
+// Cuotas con su estado de hoy: { numero, vence, monto, recargo, aPagar, estado, mesesAtraso, pagado, fechaPago, pagoRef }
+export const cuotasDelPlan = (plan, hoy = new Date(), config = CONFIG_MORA) => {
+    const pendientes = plan.cuotas.filter((c) => !c.fechaPago);
+    const saldo = plan.estado === 'Activo' ? saldoPlan(plan, hoy) : 0;
+    // Montos de las cuotas que faltan: suman exactamente el saldo del plan
+    const montosPendientes = plan.modoInteres === MODOS_INTERES.CONTINUA
+        ? repartir(saldo, pendientes.length)
+        : pendientes.map((c, i) => (i === pendientes.length - 1
+            ? round2(saldo - pendientes.slice(0, -1).reduce((s, x) => s + x.monto, 0))
+            : c.monto));
+
+    let iPend = 0;
+    return plan.cuotas.map((c) => {
+        if (c.fechaPago) {
+            return { ...c, aPagar: 0, estado: 'Pagada', mesesAtraso: 0 };
+        }
+        const monto = Math.max(0, montosPendientes[iPend++] ?? 0);
+        const vence = fechaDeTexto(c.vence);
+        const meses = plan.estado === 'Activo' ? mesesDeAtraso(vence, hoy) : 0;
+        // Recargo por atraso solo con interes congelado (si el interes sigue corriendo ya esta en el saldo)
+        const recargo = plan.modoInteres === MODOS_INTERES.CONGELADO && meses > 0
+            ? round2(montoConMora(monto, meses, config) - monto)
+            : 0;
+        let estado = 'Pendiente';
+        if (plan.estado === 'Anulado') estado = 'Anulada';
+        else if (meses > 0) estado = 'Vencida';
+        return { ...c, monto, recargo, aPagar: round2(monto + recargo), estado, mesesAtraso: meses };
+    });
+};
+
+// Resumen para la lista de planes
+export const resumenPlan = (plan, hoy = new Date()) => {
+    const cuotas = cuotasDelPlan(plan, hoy);
+    const pagadas = cuotas.filter((c) => c.estado === 'Pagada').length;
+    const vencidas = cuotas.filter((c) => c.estado === 'Vencida');
+    const proxima = cuotas.find((c) => c.estado === 'Pendiente' || c.estado === 'Vencida') ?? null;
+    let estadoVisible = plan.estado;
+    if (plan.estado === 'Activo') estadoVisible = vencidas.length > 0 ? 'Con atraso' : 'Al dia';
+    return {
+        cuotas, pagadas, vencidas: vencidas.length, proxima,
+        saldo: plan.estado === 'Activo' ? round2(cuotas.reduce((s, c) => s + c.aPagar, 0)) : 0,
+        pagadoTotal: round2(plan.cuotas.reduce((s, c) => s + (c.pagado || 0) + (c.recargoPagado || 0), 0)),
+        estadoVisible,
+    };
+};
+
+// ------------------------------------------------------------
+//  Acciones
+// ------------------------------------------------------------
+const siguienteCodigoPlan = () => {
+    const nums = PLANES_CUOTAS.map((p) => Number(String(p.id).replace(/\D/g, '')) || 0);
+    return `PC-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(4, '0')}`;
+};
+const siguienteCodigoPago = () => {
+    const nums = PAGOS_MOCK.map((p) => Number(String(p.id).replace(/\D/g, '')) || 0);
+    return `PG-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(4, '0')}`;
+};
+
+// Valida los datos del formulario. Devuelve '' si todo esta bien.
+export const validarPlan = ({ depto, nCuotas, primera, total }, hoy = new Date()) => {
+    if (!depto) return 'Seleccione un departamento.';
+    if (planActivoDe(depto)) return 'Este departamento ya tiene un plan de cuotas activo.';
+    if (!(total > 0)) return 'El departamento no tiene deudas para pagar en cuotas.';
+    const n = Number(nCuotas);
+    if (!Number.isInteger(n) || n < LIMITES_CUOTAS.min || n > LIMITES_CUOTAS.max) {
+        return `El numero de cuotas debe ser entre ${LIMITES_CUOTAS.min} y ${LIMITES_CUOTAS.max}.`;
+    }
+    if (!primera || Number.isNaN(primera.getTime())) return 'Elija la fecha de la primera cuota.';
+    if (inicioDia(primera) < inicioDia(hoy)) return 'La primera cuota no puede ser antes de hoy.';
+    return '';
+};
+
+// Crea el plan con las deudas cobrables del depto. Devuelve el plan.
+export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, observacion = '' }, hoy = new Date()) => {
+    const deudas = deudasParaPlan(depto, hoy);
+    const total = round2(deudas.reduce((s, d) => s + d.pendiente, 0));
+    const error = validarPlan({ depto, nCuotas, primera, total }, hoy);
+    if (error) throw new Error(error);
+
+    const id = siguienteCodigoPlan();
+    const hoyTexto = fechaTexto(hoy);
+    deudas.forEach((d) => {
+        const exp = EXPENSAS_MOCK.find((e) => e.id === d.expensaId);
+        if (exp) exp.plan = { id, congeladaHasta: modoInteres === MODOS_INTERES.CONGELADO ? hoyTexto : null };
+    });
+
+    const plan = {
+        id, depto: String(depto), fechaCreacion: hoyTexto,
+        frecuencia, nCuotas: Number(nCuotas), modoInteres,
+        expensaIds: deudas.map((d) => d.expensaId),
+        periodos: deudas.map((d) => d.periodo),
+        montoInicial: total,
+        observacion: observacion.trim(),
+        cuotas: calendarioCuotas({ total, nCuotas, primera, frecuencia })
+            .map((c) => ({ ...c, pagado: 0, recargoPagado: 0, fechaPago: null, pagoRef: null })),
+        estado: 'Activo',
+    };
+    PLANES_CUOTAS.unshift(vincularResponsable(plan));
+    return plan;
+};
+
+// Paga la siguiente cuota pendiente (la mas antigua). Devuelve { pago, cuota, plan }.
+export const pagarCuota = (planId, { medio, referencia = '', pagadoPor = '' }, hoy = new Date()) => {
+    const plan = PLANES_CUOTAS.find((p) => p.id === planId);
+    if (!plan || plan.estado !== 'Activo') throw new Error('El plan no esta activo.');
+    const cuota = cuotasDelPlan(plan, hoy).find((c) => c.estado === 'Pendiente' || c.estado === 'Vencida');
+    if (!cuota) throw new Error('El plan no tiene cuotas pendientes.');
+
+    const fecha = fechaTexto(hoy);
+    const codigo = siguienteCodigoPago();
+
+    // 1) La cuota abona a las expensas del plan, de la mas antigua a la mas reciente
+    let restante = cuota.monto;
+    const composicion = [];
+    expensasDe(plan).forEach((exp) => {
+        if (restante <= 0.005) return;
+        const sit = situacionExpensa(exp, { hoy });
+        if (sit.pendiente <= 0) return;
+        const aplicar = round2(Math.min(sit.pendiente, restante));
+        composicion.push({
+            periodo: exp.periodo, tipo: exp.tipo, base: sit.base, agua: sit.agua, m3Agua: exp.m3 ?? null,
+            mora: sit.interes, mesesMora: sit.meses, total: sit.deudaActual, pagadoAntes: sit.pagado,
+        });
+        registrarAbono(exp, aplicar, fecha);
+        restante = round2(restante - aplicar);
+    });
+
+    // 2) Se marca la cuota (el monto se guarda: en "interes sigue corriendo" puede cambiar dia a dia)
+    const original = plan.cuotas.find((c) => c.numero === cuota.numero);
+    Object.assign(original, { monto: cuota.monto, pagado: cuota.monto, recargoPagado: cuota.recargo, fechaPago: fecha, pagoRef: codigo });
+
+    const quedan = plan.cuotas.filter((c) => !c.fechaPago).length;
+    if (quedan === 0) {
+        plan.estado = 'Completado';
+        // Por seguridad: si quedara algun centavo, la expensa vuelve a cobrarse de forma normal
+        expensasDe(plan).forEach((e) => { if (e.estado !== 'Pagada' && e.plan?.id === plan.id) delete e.plan; });
+    }
+    const saldoDespues = quedan === 0 ? 0 : saldoPlan(plan, hoy);
+
+    // 3) Fila del pago: entra al historial de Pagos, flujo de caja, Caja y bancos y Estado de cuenta
+    const pago = vincularResponsable({
+        id: codigo, fecha, depto: plan.depto, tipoDepto: EXPENSAS_MOCK.find((e) => e.id === plan.expensaIds[0])?.tipo,
+        pagadoPor: pagadoPor || responsableDe(plan.depto),
+        medio, referencia,
+        periodoAplicado: `Cuota ${cuota.numero}/${plan.nCuotas} del plan ${plan.id}`,
+        monto: cuota.aPagar, total: cuota.aPagar,
+        recargoCuota: cuota.recargo,
+        planId: plan.id, cuotaNumero: cuota.numero,
+        saldoPosterior: saldoDespues,
+        estado: quedan === 0 ? 'Completo' : 'Parcial',
+        composicion,
+    });
+    PAGOS_MOCK.unshift(pago);
+    return { pago, cuota: { ...cuota }, plan };
+};
+
+// Anula el plan: las cuotas pagadas se quedan como pagos; la deuda que falta vuelve a la regla normal de mora.
+export const anularPlan = (planId) => {
+    const plan = PLANES_CUOTAS.find((p) => p.id === planId);
+    if (!plan || plan.estado !== 'Activo') return null;
+    plan.estado = 'Anulado';
+    plan.fechaAnulacion = fechaTexto(new Date());
+    expensasDe(plan).forEach((e) => { if (e.plan?.id === plan.id) delete e.plan; });
+    return plan;
+};

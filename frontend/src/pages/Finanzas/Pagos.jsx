@@ -14,8 +14,9 @@ import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import SavingsIcon from '@mui/icons-material/Savings';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../layouts/DashboardLayout';
+import PlanesCuotas from './PlanesCuotas';
 import {
     ESTADOS_PAGO, DEPARTAMENTOS_PAGO, PAGOS_MOCK,
     HISTORIAL_ANTICIPOS, totalPago,
@@ -163,7 +164,9 @@ const ExpensaCard = ({ periodo, base, agua, m3Agua, mora, mesesMora, total, paga
 
 export default function Pagos() {
     const navigate = useNavigate();
-    const [tab, setTab] = useState('expensas');
+    const location = useLocation();
+    // Se puede abrir en una pestaña (ej. al volver de Crear plan de cuotas)
+    const [tab, setTab] = useState(() => location.state?.tab || 'expensas');
 
     // Periodos: mes en curso + meses cerrados (los pagos de hoy deben verse). Fuente unica: periodos.js
     const [tick, setTick] = useState(0);
@@ -188,7 +191,9 @@ export default function Pagos() {
     const [menuAnchor, setMenuAnchor] = useState(null);
     const [pagoSel, setPagoSel] = useState(null);
     const [detalleAbierto, setDetalleAbierto] = useState(false);
-    const [snack, setSnack] = useState({ open: false, msg: '', sev: 'success' });
+    const [snack, setSnack] = useState(() => (location.state?.snack
+        ? { open: true, msg: location.state.snack.msg, sev: location.state.snack.sev || 'success' }
+        : { open: false, msg: '', sev: 'success' }));
 
     const [anticipoSel, setAnticipoSel] = useState(null);
     const [anticipoAbierto, setAnticipoAbierto] = useState(false);
@@ -276,12 +281,20 @@ export default function Pagos() {
                         Registrar anticipo
                     </Button>
                 )}
+                {tab === 'cuotas' && (
+                    <Button variant="contained" startIcon={<AddIcon />}
+                        onClick={() => navigate('/finanzas/pagos/plan-cuotas')}
+                        sx={{ width: { xs: '100%', md: 'auto' } }}>
+                        Crear plan de cuotas
+                    </Button>
+                )}
             </Box>
 
             <Paper sx={{ p: 1.5, borderRadius: 2, mb: 2 }}>
                 <ToggleButtonGroup exclusive value={tab} onChange={(e, v) => v && setTab(v)} sx={tabGroupSx}>
                     <ToggleButton value="expensas">Pagos de expensas</ToggleButton>
                     <ToggleButton value="anticipados">Pagos anticipados</ToggleButton>
+                    <ToggleButton value="cuotas">Planes de cuotas</ToggleButton>
                 </ToggleButtonGroup>
             </Paper>
 
@@ -724,6 +737,13 @@ export default function Pagos() {
                     <Button onClick={cerrarAnticipo}>Cerrar</Button>
                 </DialogActions>
             </Dialog>
+
+            {tab === 'cuotas' && (
+                <PlanesCuotas
+                    onCrear={() => navigate('/finanzas/pagos/plan-cuotas')}
+                    onAviso={({ msg, sev }) => setSnack({ open: true, msg, sev })}
+                />
+            )}
 
             <Snackbar open={snack.open} autoHideDuration={3500} onClose={() => setSnack({ ...snack, open: false })}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>

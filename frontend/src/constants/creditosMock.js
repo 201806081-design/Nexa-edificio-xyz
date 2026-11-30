@@ -41,7 +41,7 @@ export const creditoDisponible = (depto) => round2(HISTORIAL_ANTICIPOS
 // Aplica el credito disponible a una expensa. Devuelve el monto aplicado (0 si no habia credito).
 export const aplicarCreditoAutomatico = (expensaId, fecha = fechaHoy()) => {
     const exp = EXPENSAS_MOCK.find((e) => e.id === expensaId);
-    if (!exp || exp.estado !== 'Lista') return 0;
+    if (!exp || exp.estado !== 'Lista' || exp.plan) return 0;
 
     const sit = situacionExpensa(exp);
     const credito = creditoDisponible(exp.depto);
@@ -93,7 +93,7 @@ export const aplicarCreditoAutomatico = (expensaId, fecha = fechaHoy()) => {
 
 // Deudas del depto que ya se pueden cobrar (con el agua registrada), de la mas antigua a la mas reciente
 const deudasCobrables = (depto) => EXPENSAS_MOCK
-    .filter((e) => e.depto === String(depto) && e.estado === 'Lista')
+    .filter((e) => e.depto === String(depto) && e.estado === 'Lista' && !e.plan)
     .sort((a, b) => periodoKey(a.periodo) - periodoKey(b.periodo));
 
 // Cuanto del saldo a favor se aplicaria hoy a las deudas del depto (para mostrarlo antes de registrar)

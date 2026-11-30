@@ -27,6 +27,7 @@ import ConciliacionBancaria from '../pages/Finanzas/ConciliacionBancaria';
 import CajaBancos from '../pages/Finanzas/CajaBancos';
 import RegistrarAnticipo from '../pages/Finanzas/RegistrarAnticipo';
 import AnticipoRegistrado from '../pages/Finanzas/AnticipoRegistrado';
+import CrearPlanCuotas from '../pages/Finanzas/CrearPlanCuotas';
 import GenerarExpensas from '../pages/Finanzas/GenerarExpensas';
 import EstadoCuenta from '../pages/Finanzas/EstadoCuenta';
 import IngresosGastos from '../pages/Finanzas/IngresosGastos';
@@ -86,6 +87,8 @@ export default function AppRoutes() {
       <Route path="/finanzas/pagos/conciliacion" element={<Navigate to="/finanzas/caja-bancos/conciliacion" replace />} />
       <Route path="/finanzas/pagos/anticipo" element={<ProtectedRoute pantalla="finanzas.pagos"><RegistrarAnticipo /></ProtectedRoute>} />
       <Route path="/finanzas/pagos/anticipo/registrado" element={<ProtectedRoute pantalla="finanzas.pagos"><AnticipoRegistrado /></ProtectedRoute>} />
+      {/* 5.2 Pagos parciales en cuotas */}
+      <Route path="/finanzas/pagos/plan-cuotas" element={<ProtectedRoute pantalla="finanzas.pagos"><CrearPlanCuotas /></ProtectedRoute>} />
       <Route path="/finanzas/configuracion" element={<ProtectedRoute pantalla="finanzas.expensas"><ConfiguracionFinanciera /></ProtectedRoute>} />
       <Route path="/finanzas/expensas/generar" element={<ProtectedRoute pantalla="finanzas.expensas"><GenerarExpensas /></ProtectedRoute>} />
       <Route path="/finanzas/estado-cuenta" element={<ProtectedRoute pantalla="finanzas.estadoCuenta"><EstadoCuenta /></ProtectedRoute>} />

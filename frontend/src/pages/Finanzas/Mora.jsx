@@ -3,7 +3,7 @@ import {
     Box, Typography, Paper, Button, TextField, Select, MenuItem, Alert,
     IconButton, Table, TableHead, TableBody, TableRow, TableCell,
     Dialog, DialogTitle, DialogContent, DialogActions, Divider, CircularProgress, Snackbar,
-    Menu,
+    Menu, Chip,
 } from '@mui/material';
 import SettingsIcon from '@mui/icons-material/Settings';
 import PercentIcon from '@mui/icons-material/Percent';
@@ -116,6 +116,11 @@ export default function Mora() {
     const irARegistrarPago = () => {
         const f = filaSel;
         cerrarMenu();
+        // Una deuda en plan de cuotas se paga con sus cuotas
+        if (f.planId) {
+            navigate('/finanzas/pagos', { state: { tab: 'cuotas' } });
+            return;
+        }
         // Redondeo a 2 decimales antes de pasarlo para evitar que RegistrarPago
         // precargue algo tipo "395.9999999999996" en el campo de monto.
         const montoRedondo = Math.round(((f.pendiente ?? f.deudaActual) || 0) * 100) / 100;
@@ -276,7 +281,13 @@ export default function Mora() {
                             ) : filas.map((f) => (
                                 <TableRow key={f.id}>
                                     <TableCell>{f.depto}</TableCell>
-                                    <TableCell>{f.periodo}</TableCell>
+                                    <TableCell>
+                                        {f.periodo}
+                                        {f.planId && (
+                                            <Chip size="small" label={`Plan ${f.planId}${f.interesCongelado ? ' · interes congelado' : ''}`}
+                                                sx={{ display: 'flex', width: 'fit-content', mt: 0.5, height: 20, fontSize: '0.68rem', bgcolor: '#E4EEF5', color: '#1F5F8B', fontWeight: 600 }} />
+                                        )}
+                                    </TableCell>
                                     <TableCell align="right" sx={!baseEsSaldo ? { ...estiloBase, fontWeight: 600 } : undefined}>{formatBs(f.deudaOriginal)}</TableCell>
                                     <TableCell align="right" sx={{ color: f.pagado > 0 ? '#2E9D78' : 'text.secondary', fontWeight: 600 }}>
                                         {f.pagado > 0 ? `− ${formatBs(f.pagado)}` : '—'}
@@ -533,7 +544,7 @@ export default function Mora() {
                 </MenuItem>
                 <MenuItem onClick={irARegistrarPago}>
                     <PaidIcon fontSize="small" sx={{ mr: 1, color: '#2E9D78' }} />
-                    Registrar pago
+                    {filaSel?.planId ? 'Ver plan de cuotas' : 'Registrar pago'}
                 </MenuItem>
             </Menu>
 

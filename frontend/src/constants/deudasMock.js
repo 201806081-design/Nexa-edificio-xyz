@@ -22,6 +22,10 @@
 //      Los pagos cubren primero la mora acumulada y despues la expensa.
 //  Una expensa con estado 'Pagada' no genera deuda.
 //
+//  PLAN DE CUOTAS (planesCuotasMock): la expensa guarda e.plan = { id, congeladaHasta }.
+//    - Mientras el plan esta activo la expensa se paga solo con sus cuotas
+//      (no es "cobrable" en Registrar pago ni con anticipos).
+//    - Con interes congelado, la mora deja de contar desde congeladaHasta.
 //  Moroso = depto con al menos una expensa VENCIDA (meses > 0) y con saldo.
 //  La fecha de referencia es la del sistema (new Date()), salvo que se pase otra.
 // ============================================================
@@ -178,10 +182,14 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
     const extras = round2(original - base - agua);
     const pagado = round2(Number(e.pagado) || 0);
     const pagada = e.estado === 'Pagada';
+    const enPlan = !!e.plan && !pagada;
+    // Plan con interes congelado: la mora se cuenta solo hasta el dia en que se firmo el plan
+    const congelada = enPlan && e.plan.congeladaHasta ? fechaDeTexto(e.plan.congeladaHasta) : null;
+    const hoyMora = congelada && congelada < hoy ? congelada : hoy;
 
     const { interes: moraGenerada, tramos } = pagada
         ? { interes: 0, tramos: [] }
-        : calcularMora(e, original, fechasCobroMora(e.periodo, hoy, dia, config.aplicarMoraDesde), config);
+        : calcularMora(e, original, fechasCobroMora(e.periodo, hoyMora, dia, config.aplicarMoraDesde), config);
     // Meses con mora = meses en los que todavia se debia algo
     const meses = tramos.filter((t) => t.base > 0.005).length;
     const deudaActual = pagada ? original : round2(original + moraGenerada);
@@ -200,8 +208,11 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
         tramosMora: tramos.filter((t) => t.base > 0.005),
         vencida: meses > 0 && pendiente >= 0.01,
         estado,
-        // Sin el agua registrada la expensa no esta completa: todavia no se puede cobrar
-        cobrable: e.estado !== 'Agua pendiente',
+        planId: enPlan ? e.plan.id : null,
+        interesCongelado: !!congelada,
+        // Sin el agua registrada la expensa no esta completa: todavia no se puede cobrar.
+        // Si esta en un plan de cuotas, se cobra con las cuotas del plan.
+        cobrable: e.estado !== 'Agua pendiente' && !enPlan,
     };
 };
 
