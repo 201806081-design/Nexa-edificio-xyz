@@ -46,7 +46,7 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
     const kpis = [
         { label: 'Planes activos', valor: activos.length, color: '#1F5F8B', bg: '#E4EEF5', icon: <EventRepeatIcon /> },
         { label: 'Saldo en planes', valor: formatBs(activos.reduce((s, f) => s + f.saldo, 0)), color: '#B6802A', bg: '#FDF0D5', icon: <AccountBalanceWalletIcon /> },
-        { label: 'Cuotas vencidas', valor: activos.reduce((s, f) => s + f.vencidas, 0), color: '#D9534F', bg: '#FBEAE9', icon: <WarningAmberIcon /> },
+        { label: 'Planes cancelados', valor: filas.filter((f) => f.estado === 'Cancelado').length, color: '#D9534F', bg: '#FBEAE9', icon: <WarningAmberIcon /> },
     ];
 
     const ver = filas.find((f) => f.plan.id === verId) ?? null;
@@ -136,14 +136,9 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                     <TableCell>{f.plan.modoInteres === MODOS_INTERES.CONGELADO ? 'Congelado' : 'Corre'}</TableCell>
                                     <TableCell>
                                         {f.estado === 'Cancelado' ? (
-                                            <Typography variant="caption" sx={{ color: '#B23B37', fontWeight: 600 }}>Vencio el {f.limite} sin terminar</Typography>
+                                            <Typography variant="caption" sx={{ color: '#B23B37', fontWeight: 600 }}>Cuota {f.incumplida?.numero} no pagada (vencia el {f.limite})</Typography>
                                         ) : f.proxima ? (
-                                            <>
-                                                {f.proxima.vence} · <strong>{formatBs(f.proxima.aPagar)}</strong>
-                                                {f.proxima.recargo > 0 && (
-                                                    <Typography variant="caption" sx={{ display: 'block', color: '#D9534F' }}>incluye recargo {formatBs(f.proxima.recargo)}</Typography>
-                                                )}
-                                            </>
+                                            <>Cuota {f.proxima.numero} · {f.proxima.vence} · <strong>{formatBs(f.proxima.aPagar)}</strong></>
                                         ) : '—'}
                                     </TableCell>
                                     <TableCell align="right" sx={{ fontWeight: 700, color: f.saldo > 0 ? '#D9534F' : 'text.secondary' }}>{formatBs(f.saldo)}</TableCell>
@@ -188,34 +183,25 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                             <TableCell><strong>Cuota</strong></TableCell>
                                             <TableCell><strong>Vence</strong></TableCell>
                                             <TableCell align="right"><strong>Monto</strong></TableCell>
-                                            <TableCell align="right"><strong>Recargo</strong></TableCell>
-                                            <TableCell align="right"><strong>Total</strong></TableCell>
                                             <TableCell><strong>Estado</strong></TableCell>
                                             <TableCell><strong>Pago</strong></TableCell>
                                         </TableRow>
                                     </TableHead>
                                     <TableBody>
-                                        {ver.cuotas.map((c) => {
-                                            const recargo = c.estado === 'Pagada' ? c.recargoPagado : c.recargo;
-                                            return (
-                                                <TableRow key={c.numero}>
-                                                    <TableCell>{c.numero} de {ver.plan.nCuotas}</TableCell>
-                                                    <TableCell>{c.vence}</TableCell>
-                                                    <TableCell align="right">{formatBs(c.estado === 'Pagada' ? c.pagado : c.monto)}</TableCell>
-                                                    <TableCell align="right" sx={{ color: recargo > 0 ? '#D9534F' : 'text.secondary' }}>
-                                                        {recargo > 0 ? `+ ${formatBs(recargo)}` : '—'}
-                                                        {c.estado === 'Vencida' && recargo > 0 && (
-                                                            <Typography variant="caption" sx={{ display: 'block' }}>{c.mesesAtraso} mes{c.mesesAtraso !== 1 ? 'es' : ''} de atraso</Typography>
-                                                        )}
-                                                    </TableCell>
-                                                    <TableCell align="right" sx={{ fontWeight: 700 }}>
-                                                        {formatBs(c.estado === 'Pagada' ? c.pagado + c.recargoPagado : c.aPagar)}
-                                                    </TableCell>
-                                                    <TableCell><ChipEstado estado={c.estado} /></TableCell>
-                                                    <TableCell>{c.fechaPago ? `${c.fechaPago} · ${c.pagoRef}` : '—'}</TableCell>
-                                                </TableRow>
-                                            );
-                                        })}
+                                        {ver.cuotas.map((c) => (
+                                            <TableRow key={c.numero} sx={ver.estado === 'Activo' && ver.proxima?.numero === c.numero ? { bgcolor: '#F1F7FC' } : undefined}>
+                                                <TableCell>
+                                                    {c.numero} de {ver.plan.nCuotas}
+                                                    {ver.estado === 'Activo' && ver.proxima?.numero === c.numero && (
+                                                        <Typography variant="caption" sx={{ display: 'block', color: '#1F5F8B', fontWeight: 700 }}>Toca pagar</Typography>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell>{c.vence}</TableCell>
+                                                <TableCell align="right" sx={{ fontWeight: 700 }}>{formatBs(c.estado === 'Pagada' ? c.pagado : c.monto)}</TableCell>
+                                                <TableCell><ChipEstado estado={c.estado} /></TableCell>
+                                                <TableCell>{c.fechaPago ? `${c.fechaPago} · ${c.pagoRef}` : '—'}</TableCell>
+                                            </TableRow>
+                                        ))}
                                     </TableBody>
                                 </Table>
                             </Box>
@@ -228,8 +214,9 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                 <Alert severity="error" sx={{ mt: 1.5 }}>
                                     <Typography variant="body2" sx={{ fontWeight: 700 }}>Plan cancelado automaticamente</Typography>
                                     <Typography variant="body2">
-                                        La ultima cuota vencia el {ver.limite} y no se termino de pagar. Lo que falta volvio a ser deuda normal
-                                        (se cobra en Registrar pago o con un plan nuevo).
+                                        La cuota {ver.incumplida?.numero} vencia el {ver.limite} y no se pago. Lo que falta volvio a ser deuda normal
+                                        (se cobra en Registrar pago o con un plan nuevo). Las cuotas ya pagadas ({formatBs(ver.pagadoTotal)}) se quedan
+                                        como pagos de esa deuda.
                                         {ver.plan.modoInteres === MODOS_INTERES.CONGELADO
                                             ? ' La mora sigue desde donde estaba: el tiempo del plan no genero interes.'
                                             : ' La mora siguio corriendo como siempre.'}
@@ -273,12 +260,6 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                 <Typography variant="body2" color="text.secondary">Monto de la cuota</Typography>
                                 <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatBs(aPagar.proxima.monto)}</Typography>
                             </Box>
-                            {aPagar.proxima.recargo > 0 && (
-                                <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
-                                    <Typography variant="body2" color="text.secondary">Recargo por atraso ({aPagar.proxima.mesesAtraso} mes{aPagar.proxima.mesesAtraso !== 1 ? 'es' : ''})</Typography>
-                                    <Typography variant="body2" sx={{ fontWeight: 600, color: '#D9534F' }}>+ {formatBs(aPagar.proxima.recargo)}</Typography>
-                                </Box>
-                            )}
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.5, borderTop: '1px dashed #CFDCEA', mt: 0.5, pt: 1, mb: 2 }}>
                                 <Typography variant="body2" sx={{ fontWeight: 700 }}>Total a pagar hoy</Typography>
                                 <Typography variant="h3" sx={{ fontWeight: 700, color: '#1F5F8B' }}>{formatBs(aPagar.proxima.aPagar)}</Typography>

@@ -8,9 +8,10 @@
 //  Al crear el plan se toman TODAS las deudas cobrables del depto
 //  (con su mora hasta hoy) y se marcan con e.plan = { id, congeladaHasta, limite }.
 //
-//  Si pasa la fecha de la ULTIMA cuota y no se termino de pagar, el plan se
-//  CANCELA SOLO (se calcula con la fecha del sistema): lo que falta vuelve a ser
-//  deuda normal y la mora sigue desde donde estaba (ver deudasMock).
+//  Cada cuota tiene su fecha: si pasa la fecha de una cuota sin pagarla, el plan
+//  se CANCELA SOLO (se calcula con la fecha del sistema). Lo que falta vuelve a
+//  ser deuda normal, las cuotas ya pagadas cuentan como pagos de esa deuda y la
+//  mora sigue desde donde estaba (ver deudasMock).
 //
 //  Interes durante el plan (lo elige el administrador):
 //    - Congelado (por defecto): la deuda queda fija el dia del plan.
@@ -43,8 +44,8 @@ export const TEXTO_MODO_INTERES = {
     [MODOS_INTERES.CONTINUA]: 'Interes sigue corriendo',
 };
 export const AYUDA_MODO_INTERES = {
-    [MODOS_INTERES.CONGELADO]: 'La deuda queda fija hoy y las cuotas son iguales. Solo una cuota pagada tarde lleva recargo por mora.',
-    [MODOS_INTERES.CONTINUA]: 'La mora sigue con la regla de Configurar mora. Se calcula el interes hasta la ultima cuota y las cuotas quedan iguales con ese interes incluido.',
+    [MODOS_INTERES.CONGELADO]: 'La deuda queda fija hoy y las cuotas son iguales. Si una cuota no se paga hasta su fecha, el plan se cancela y la mora sigue desde donde estaba.',
+    [MODOS_INTERES.CONTINUA]: 'La mora sigue con la regla de Configurar mora. Se calcula el interes hasta la ultima cuota y las cuotas quedan iguales con ese interes incluido. Si una cuota no se paga hasta su fecha, el plan se cancela.',
 };
 export const LIMITES_CUOTAS = { min: 2, max: 24 };
 
@@ -156,14 +157,24 @@ export const proyectarPlan = ({ depto, nCuotas, primera, frecuencia, modoInteres
 // ------------------------------------------------------------
 //  Consultas
 // ------------------------------------------------------------
-// Estado de hoy: un plan activo cuya ultima cuota ya paso sin terminar de pagarse esta Cancelado
+// Estado de hoy: un plan activo con una cuota que paso su fecha sin pagarse esta Cancelado
 const finDia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59);
-export const limiteDe = (plan) => plan.cuotas.at(-1)?.vence ?? null;
+// Proxima cuota que falta pagar (la que "toca")
+export const proximaCuotaDe = (plan) => plan.cuotas.find((c) => !c.fechaPago) ?? null;
+// Cuota que no se pago a tiempo (cancela el plan) o null
+export const cuotaIncumplida = (plan, hoy = new Date()) => {
+    const c = proximaCuotaDe(plan);
+    const vence = c ? fechaDeTexto(c.vence) : null;
+    return c && vence && hoy > finDia(vence) ? c : null;
+};
 export const estadoDe = (plan, hoy = new Date()) => {
     if (plan.estado !== 'Activo') return plan.estado;
-    const limite = fechaDeTexto(limiteDe(plan));
-    const faltan = plan.cuotas.some((c) => !c.fechaPago);
-    return faltan && limite && hoy > finDia(limite) ? 'Cancelado' : 'Activo';
+    return cuotaIncumplida(plan, hoy) ? 'Cancelado' : 'Activo';
+};
+// Las expensas del plan guardan la fecha de la proxima cuota (asi la deuda sabe cuando se cancela)
+const marcarProximaCuota = (plan) => {
+    const vence = proximaCuotaDe(plan)?.vence ?? null;
+    EXPENSAS_MOCK.forEach((e) => { if (e.plan?.id === plan.id) e.plan.limite = vence; });
 };
 
 export const planActivoDe = (depto, hoy = new Date()) => PLANES_CUOTAS
@@ -227,8 +238,9 @@ export const resumenPlan = (plan, hoy = new Date()) => {
     const estado = estadoDe(plan, hoy);
     let estadoVisible = estado;
     if (estado === 'Activo') estadoVisible = vencidas.length > 0 ? 'Con atraso' : 'Al dia';
+    const incumplida = estado === 'Cancelado' ? cuotaIncumplida(plan, hoy) : null;
     return {
-        estado, limite: limiteDe(plan),
+        estado, incumplida, limite: incumplida?.vence ?? null,
         cuotas, pagadas, vencidas: vencidas.length, proxima: estado === 'Activo' ? proxima : null,
         saldo: estado === 'Activo' ? round2(cuotas.reduce((s, c) => s + c.aPagar, 0)) : 0,
         pagadoTotal: round2(plan.cuotas.reduce((s, c) => s + (c.pagado || 0) + (c.recargoPagado || 0), 0)),
@@ -272,7 +284,8 @@ export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, ob
     const proyeccion = proyectarPlan({ depto, nCuotas, primera, frecuencia, modoInteres }, hoy);
     const id = siguienteCodigoPlan();
     const hoyTexto = fechaTexto(hoy);
-    const limite = proyeccion.filas.at(-1)?.vence ?? null;
+    // limite = fecha de la primera cuota (se actualiza con cada pago)
+    const limite = proyeccion.filas[0]?.vence ?? null;
     deudas.forEach((d) => {
         const exp = EXPENSAS_MOCK.find((e) => e.id === d.expensaId);
         if (!exp) return;
@@ -310,7 +323,7 @@ export const pagarCuota = (planId, { medio, referencia = '', pagadoPor = '' }, h
     const plan = PLANES_CUOTAS.find((p) => p.id === planId);
     if (!plan || estadoDe(plan, hoy) !== 'Activo') {
         throw new Error(plan && estadoDe(plan, hoy) === 'Cancelado'
-            ? `El plan se cancelo: la ultima cuota vencia el ${limiteDe(plan)}.`
+            ? `El plan se cancelo: la cuota ${cuotaIncumplida(plan, hoy)?.numero} vencia el ${cuotaIncumplida(plan, hoy)?.vence} y no se pago.`
             : 'El plan no esta activo.');
     }
     const cuota = cuotasDelPlan(plan, hoy).find((c) => c.estado === 'Pendiente' || c.estado === 'Vencida');
@@ -339,6 +352,7 @@ export const pagarCuota = (planId, { medio, referencia = '', pagadoPor = '' }, h
         plan.cuotas.filter((c) => !c.fechaPago).forEach((c) => Object.assign(c, { monto: 0, pagado: 0, fechaPago: fecha, pagoRef: 'No necesaria' }));
     }
     const quedan = plan.cuotas.filter((c) => !c.fechaPago).length;
+    marcarProximaCuota(plan);
     if (quedan === 0) {
         plan.estado = 'Completado';
         // Por seguridad: si quedara algun centavo, la expensa vuelve a cobrarse de forma normal
