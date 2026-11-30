@@ -29,9 +29,10 @@ const ChipEstado = ({ estado }) => (
 );
 
 // Pestaña "Planes de cuotas" de la pantalla Pagos (requisito 5.2)
-export default function PlanesCuotas({ onCrear, onAviso }) {
+export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
     const [tick, setTick] = useState(0);
-    const [verId, setVerId] = useState(null);
+    // Se puede abrir con un plan ya abierto (ej. desde Mora e intereses)
+    const [verId, setVerId] = useState(() => (PLANES_CUOTAS.some((p) => p.id === planInicial) ? planInicial : null));
     const [pagarId, setPagarId] = useState(null);
     const [anularId, setAnularId] = useState(null);
     const [pago, setPago] = useState({ medio: 'Transferencia', referencia: '', pagadoPor: '' });

@@ -26,6 +26,7 @@ import {
 import { REGLAS_PERIODO, DIAS_VENCIMIENTO, textoDiaVencimiento } from '../../constants/configuracionMock';
 import { deudasVencidas, diaVencimiento as diaVencimientoNum, round2 } from '../../constants/deudasMock';
 import { periodoEnCurso } from '../../constants/periodos';
+import { PLANES_CUOTAS, resumenPlan } from '../../constants/planesCuotasMock';
 import { formatBs } from '../../constants/finanzasMock';
 
 // Helpers de conversion mes "YYYY-MM" <-> "Octubre 2026"
@@ -118,7 +119,7 @@ export default function Mora() {
         cerrarMenu();
         // Una deuda en plan de cuotas se paga con sus cuotas
         if (f.planId) {
-            navigate('/finanzas/pagos', { state: { tab: 'cuotas' } });
+            verPlan(f.planId);
             return;
         }
         // Redondeo a 2 decimales antes de pasarlo para evitar que RegistrarPago
@@ -151,6 +152,12 @@ export default function Mora() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [config, diaVencimiento, tick],
     );
+    // Avance de cada plan de cuotas que aparece en la tabla
+    const planes = useMemo(() => {
+        const ids = new Set(filas.map((f) => f.planId).filter(Boolean));
+        return Object.fromEntries(PLANES_CUOTAS.filter((p) => ids.has(p.id)).map((p) => [p.id, { plan: p, ...resumenPlan(p) }]));
+    }, [filas]);
+    const verPlan = (planId) => navigate('/finanzas/pagos', { state: { tab: 'cuotas', verPlan: planId } });
     const regla = describirReglaMora(config);
     const errorConfig = validarConfigMora(cfgDraft);
     const draftFijo = cfgDraft.metodo === METODOS_MORA.MONTO_FIJO;
@@ -239,7 +246,7 @@ export default function Mora() {
                     </Typography>
                 </Box>
                 <Box sx={{ overflowX: 'auto' }}>
-                    <Table size="small" sx={{ minWidth: 1000 }}>
+                    <Table size="small" sx={{ minWidth: 1000, '& td': { whiteSpace: 'nowrap' } }}>
                         <TableHead>
                             {/* Grupos: la deuda | la mora | lo que se debe hoy */}
                             <TableRow sx={{ bgcolor: '#F1F5FA' }}>
@@ -283,9 +290,20 @@ export default function Mora() {
                                     <TableCell>{f.depto}</TableCell>
                                     <TableCell>
                                         {f.periodo}
-                                        {f.planId && (
-                                            <Chip size="small" label={`Plan ${f.planId}${f.interesCongelado ? ' · interes congelado' : ''}`}
-                                                sx={{ display: 'flex', width: 'fit-content', mt: 0.5, height: 20, fontSize: '0.68rem', bgcolor: '#E4EEF5', color: '#1F5F8B', fontWeight: 600 }} />
+                                        {f.planId && planes[f.planId] && (
+                                            <Box sx={{ mt: 0.5 }}>
+                                                <Chip size="small" clickable onClick={() => verPlan(f.planId)}
+                                                    label={`Plan ${f.planId} · ${planes[f.planId].pagadas} de ${planes[f.planId].plan.nCuotas} cuotas`}
+                                                    sx={{
+                                                        height: 22, fontSize: '0.7rem', fontWeight: 600,
+                                                        bgcolor: planes[f.planId].vencidas > 0 ? '#FBEAE9' : '#E4EEF5',
+                                                        color: planes[f.planId].vencidas > 0 ? '#D9534F' : '#1F5F8B',
+                                                    }} />
+                                                <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', fontSize: '0.68rem' }}>
+                                                    {planes[f.planId].vencidas > 0 ? `${planes[f.planId].vencidas} cuota(s) atrasada(s)` : 'Al dia'}
+                                                    {f.interesCongelado ? ' · interes congelado' : ' · interes corre'}
+                                                </Typography>
+                                            </Box>
                                         )}
                                     </TableCell>
                                     <TableCell align="right" sx={!baseEsSaldo ? { ...estiloBase, fontWeight: 600 } : undefined}>{formatBs(f.deudaOriginal)}</TableCell>

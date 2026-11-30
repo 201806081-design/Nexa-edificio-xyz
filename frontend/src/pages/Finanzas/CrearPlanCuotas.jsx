@@ -5,7 +5,7 @@ import {
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { DEPARTAMENTOS_ACTIVOS } from '../../constants/expensasMock';
 import { formatBs } from '../../constants/finanzasMock';
@@ -38,7 +38,12 @@ export default function CrearPlanCuotas() {
         })
         .filter((d) => d.total > 0 && !d.conPlan), []);
 
-    const [deptoId, setDeptoId] = useState('');
+    // Puede venir con el depto elegido (ej. desde Registrar anticipo cuando el depto debe)
+    const location = useLocation();
+    const [deptoId, setDeptoId] = useState(() => {
+        const pre = location.state?.deptoPrecargado;
+        return pre && deptos.some((d) => d.id === pre) ? pre : '';
+    });
     const [modoInteres, setModoInteres] = useState(MODOS_INTERES.CONGELADO);
     const [frecuencia, setFrecuencia] = useState(FRECUENCIAS.MENSUAL);
     const [nCuotas, setNCuotas] = useState('3');

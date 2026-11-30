@@ -740,6 +740,7 @@ export default function Pagos() {
 
             {tab === 'cuotas' && (
                 <PlanesCuotas
+                    planInicial={location.state?.verPlan ?? null}
                     onCrear={() => navigate('/finanzas/pagos/plan-cuotas')}
                     onAviso={({ msg, sev }) => setSnack({ open: true, msg, sev })}
                 />
