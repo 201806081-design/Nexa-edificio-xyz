@@ -293,7 +293,7 @@ export default function Mora() {
                             ) : filas.map((f) => (
                                 <TableRow key={f.id}>
                                     <TableCell>{f.depto}</TableCell>
-                                    <TableCell>
+                                    <TableCell sx={{ whiteSpace: 'normal !important', minWidth: 150, maxWidth: 200 }}>
                                         {f.periodo}
                                         {f.planId && planes[f.planId] && (
                                             <Box sx={{ mt: 0.5 }}>
@@ -307,6 +307,17 @@ export default function Mora() {
                                                 <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', fontSize: '0.68rem' }}>
                                                     {planes[f.planId].vencidas > 0 ? `${planes[f.planId].vencidas} cuota(s) atrasada(s)` : 'Al dia'}
                                                     {f.interesCongelado ? ' · interes congelado' : ' · interes corre'}
+                                                </Typography>
+                                            </Box>
+                                        )}
+                                        {!f.planId && f.planTerminado && (
+                                            <Box sx={{ mt: 0.5 }}>
+                                                <Chip size="small" clickable onClick={() => verPlan(f.planTerminado.id)}
+                                                    label={`Plan ${f.planTerminado.id} ${f.planTerminado.motivo === 'anulado' ? 'anulado' : 'cancelado'}`}
+                                                    sx={{ height: 22, fontSize: '0.7rem', fontWeight: 600, bgcolor: '#FBEAE9', color: '#B23B37' }} />
+                                                <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', fontSize: '0.68rem' }}>
+                                                    {f.planTerminado.motivo === 'anulado' ? `Anulado el ${f.planTerminado.hasta}` : `Vencio el ${f.planTerminado.hasta}`}
+                                                    {f.planTerminado.congelado ? ' · la mora sigue desde donde estaba' : ''}
                                                 </Typography>
                                             </Box>
                                         )}

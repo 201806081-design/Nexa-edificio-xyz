@@ -6,7 +6,11 @@
 //  se siguen generando cada mes (esas se pagan normal en Registrar pago).
 //
 //  Al crear el plan se toman TODAS las deudas cobrables del depto
-//  (con su mora hasta hoy) y se marcan con e.plan = { id, congeladaHasta }.
+//  (con su mora hasta hoy) y se marcan con e.plan = { id, congeladaHasta, limite }.
+//
+//  Si pasa la fecha de la ULTIMA cuota y no se termino de pagar, el plan se
+//  CANCELA SOLO (se calcula con la fecha del sistema): lo que falta vuelve a ser
+//  deuda normal y la mora sigue desde donde estaba (ver deudasMock).
 //
 //  Interes durante el plan (lo elige el administrador):
 //    - Congelado (por defecto): la deuda queda fija el dia del plan.
@@ -152,7 +156,18 @@ export const proyectarPlan = ({ depto, nCuotas, primera, frecuencia, modoInteres
 // ------------------------------------------------------------
 //  Consultas
 // ------------------------------------------------------------
-export const planActivoDe = (depto) => PLANES_CUOTAS.find((p) => p.depto === String(depto) && p.estado === 'Activo') ?? null;
+// Estado de hoy: un plan activo cuya ultima cuota ya paso sin terminar de pagarse esta Cancelado
+const finDia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59);
+export const limiteDe = (plan) => plan.cuotas.at(-1)?.vence ?? null;
+export const estadoDe = (plan, hoy = new Date()) => {
+    if (plan.estado !== 'Activo') return plan.estado;
+    const limite = fechaDeTexto(limiteDe(plan));
+    const faltan = plan.cuotas.some((c) => !c.fechaPago);
+    return faltan && limite && hoy > finDia(limite) ? 'Cancelado' : 'Activo';
+};
+
+export const planActivoDe = (depto, hoy = new Date()) => PLANES_CUOTAS
+    .find((p) => p.depto === String(depto) && estadoDe(p, hoy) === 'Activo') ?? null;
 
 // Deudas que pueden entrar a un plan: cobrables (con el agua registrada) y que no esten en otro plan
 export const deudasParaPlan = (depto, hoy = new Date()) => calcularDeudas({ hoy })
@@ -171,7 +186,8 @@ export const saldoPlan = (plan, hoy = new Date()) => round2(expensasDe(plan)
 // Cuotas con su estado de hoy: { numero, vence, monto, recargo, aPagar, estado, mesesAtraso, pagado, fechaPago, pagoRef }
 export const cuotasDelPlan = (plan, hoy = new Date(), config = CONFIG_MORA) => {
     const pendientes = plan.cuotas.filter((c) => !c.fechaPago);
-    const saldo = plan.estado === 'Activo' ? saldoPlan(plan, hoy) : 0;
+    const estadoPlan = estadoDe(plan, hoy);
+    const saldo = estadoPlan === 'Activo' ? saldoPlan(plan, hoy) : 0;
     // Montos de las cuotas que faltan: suman exactamente el saldo del plan
     // Interes corriendo: las cuotas quedaron fijas con el interes estimado; la ultima paga lo que quede hoy.
     // Interes congelado: la ultima ajusta los centavos para cerrar el saldo exacto.
@@ -188,15 +204,17 @@ export const cuotasDelPlan = (plan, hoy = new Date(), config = CONFIG_MORA) => {
         }
         const monto = Math.max(0, montosPendientes[iPend++] ?? 0);
         const vence = fechaDeTexto(c.vence);
-        const meses = plan.estado === 'Activo' ? mesesDeAtraso(vence, hoy) : 0;
+        const meses = estadoPlan === 'Activo' ? mesesDeAtraso(vence, hoy) : 0;
         // Recargo por atraso solo con interes congelado (si el interes sigue corriendo ya esta en el saldo)
         const recargo = plan.modoInteres === MODOS_INTERES.CONGELADO && meses > 0
             ? round2(montoConMora(monto, meses, config) - monto)
             : 0;
         let estado = 'Pendiente';
-        if (plan.estado === 'Anulado') estado = 'Anulada';
+        if (estadoPlan === 'Anulado') estado = 'Anulada';
+        else if (estadoPlan === 'Cancelado') estado = 'No pagada';
         else if (meses > 0) estado = 'Vencida';
-        return { ...c, monto, recargo, aPagar: round2(monto + recargo), estado, mesesAtraso: meses };
+        const vigente = estadoPlan === 'Activo';
+        return { ...c, monto: vigente ? monto : c.monto, recargo: vigente ? recargo : 0, aPagar: vigente ? round2(monto + recargo) : 0, estado, mesesAtraso: meses };
     });
 };
 
@@ -206,11 +224,13 @@ export const resumenPlan = (plan, hoy = new Date()) => {
     const pagadas = cuotas.filter((c) => c.estado === 'Pagada').length;
     const vencidas = cuotas.filter((c) => c.estado === 'Vencida');
     const proxima = cuotas.find((c) => c.estado === 'Pendiente' || c.estado === 'Vencida') ?? null;
-    let estadoVisible = plan.estado;
-    if (plan.estado === 'Activo') estadoVisible = vencidas.length > 0 ? 'Con atraso' : 'Al dia';
+    const estado = estadoDe(plan, hoy);
+    let estadoVisible = estado;
+    if (estado === 'Activo') estadoVisible = vencidas.length > 0 ? 'Con atraso' : 'Al dia';
     return {
-        cuotas, pagadas, vencidas: vencidas.length, proxima,
-        saldo: plan.estado === 'Activo' ? round2(cuotas.reduce((s, c) => s + c.aPagar, 0)) : 0,
+        estado, limite: limiteDe(plan),
+        cuotas, pagadas, vencidas: vencidas.length, proxima: estado === 'Activo' ? proxima : null,
+        saldo: estado === 'Activo' ? round2(cuotas.reduce((s, c) => s + c.aPagar, 0)) : 0,
         pagadoTotal: round2(plan.cuotas.reduce((s, c) => s + (c.pagado || 0) + (c.recargoPagado || 0), 0)),
         estadoVisible,
     };
@@ -231,7 +251,7 @@ const siguienteCodigoPago = () => {
 // Valida los datos del formulario. Devuelve '' si todo esta bien.
 export const validarPlan = ({ depto, nCuotas, primera, total }, hoy = new Date()) => {
     if (!depto) return 'Seleccione un departamento.';
-    if (planActivoDe(depto)) return 'Este departamento ya tiene un plan de cuotas activo.';
+    if (planActivoDe(depto, hoy)) return 'Este departamento ya tiene un plan de cuotas activo.';
     if (!(total > 0)) return 'El departamento no tiene deudas para pagar en cuotas.';
     const n = Number(nCuotas);
     if (!Number.isInteger(n) || n < LIMITES_CUOTAS.min || n > LIMITES_CUOTAS.max) {
@@ -252,9 +272,15 @@ export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, ob
     const proyeccion = proyectarPlan({ depto, nCuotas, primera, frecuencia, modoInteres }, hoy);
     const id = siguienteCodigoPlan();
     const hoyTexto = fechaTexto(hoy);
+    const limite = proyeccion.filas.at(-1)?.vence ?? null;
     deudas.forEach((d) => {
         const exp = EXPENSAS_MOCK.find((e) => e.id === d.expensaId);
-        if (exp) exp.plan = { id, congeladaHasta: modoInteres === MODOS_INTERES.CONGELADO ? hoyTexto : null };
+        if (!exp) return;
+        // Si venia de un plan cancelado, se guarda el tiempo que estuvo sin mora antes de reemplazarlo
+        if (exp.plan?.congeladaHasta && exp.plan.limite) {
+            exp.moraPausas = [...(exp.moraPausas || []), { desde: exp.plan.congeladaHasta, hasta: exp.plan.limite, planId: exp.plan.id, motivo: 'vencido' }];
+        }
+        exp.plan = { id, congeladaHasta: modoInteres === MODOS_INTERES.CONGELADO ? hoyTexto : null, limite };
     });
 
     const plan = {
@@ -282,7 +308,11 @@ export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, ob
 // Paga la siguiente cuota pendiente (la mas antigua). Devuelve { pago, cuota, plan }.
 export const pagarCuota = (planId, { medio, referencia = '', pagadoPor = '' }, hoy = new Date()) => {
     const plan = PLANES_CUOTAS.find((p) => p.id === planId);
-    if (!plan || plan.estado !== 'Activo') throw new Error('El plan no esta activo.');
+    if (!plan || estadoDe(plan, hoy) !== 'Activo') {
+        throw new Error(plan && estadoDe(plan, hoy) === 'Cancelado'
+            ? `El plan se cancelo: la ultima cuota vencia el ${limiteDe(plan)}.`
+            : 'El plan no esta activo.');
+    }
     const cuota = cuotasDelPlan(plan, hoy).find((c) => c.estado === 'Pendiente' || c.estado === 'Vencida');
     if (!cuota) throw new Error('El plan no tiene cuotas pendientes.');
 
@@ -333,12 +363,19 @@ export const pagarCuota = (planId, { medio, referencia = '', pagadoPor = '' }, h
     return { pago, cuota: { ...cuota }, plan };
 };
 
-// Anula el plan: las cuotas pagadas se quedan como pagos; la deuda que falta vuelve a la regla normal de mora.
-export const anularPlan = (planId) => {
+// Anula el plan: las cuotas pagadas se quedan como pagos; la deuda que falta vuelve a ser normal
+// y la mora sigue desde donde estaba (el tiempo con interes congelado no genera mora).
+export const anularPlan = (planId, hoy = new Date()) => {
     const plan = PLANES_CUOTAS.find((p) => p.id === planId);
-    if (!plan || plan.estado !== 'Activo') return null;
+    if (!plan || estadoDe(plan, hoy) !== 'Activo') return null;
     plan.estado = 'Anulado';
-    plan.fechaAnulacion = fechaTexto(new Date());
-    expensasDe(plan).forEach((e) => { if (e.plan?.id === plan.id) delete e.plan; });
+    plan.fechaAnulacion = fechaTexto(hoy);
+    expensasDe(plan).forEach((e) => {
+        if (e.plan?.id !== plan.id) return;
+        if (e.plan.congeladaHasta) {
+            e.moraPausas = [...(e.moraPausas || []), { desde: e.plan.congeladaHasta, hasta: plan.fechaAnulacion, planId: plan.id, motivo: 'anulado' }];
+        }
+        delete e.plan;
+    });
     return plan;
 };
