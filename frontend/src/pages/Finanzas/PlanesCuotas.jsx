@@ -222,7 +222,7 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                             </Box>
                             {ver.plan.modoInteres === MODOS_INTERES.CONTINUA && ver.plan.estado === 'Activo' && (
                                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-                                    El interes sigue corriendo: los montos de las cuotas pendientes se recalculan con el saldo de hoy.
+                                    El interes sigue corriendo: las cuotas incluyen el interes estimado ({formatBs(ver.plan.interesEstimado || 0)}). Si se paga antes o despues de las fechas, la ultima cuota ajusta la diferencia.
                                 </Typography>
                             )}
                         </DialogContent>

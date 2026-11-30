@@ -205,6 +205,8 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
         depto: e.depto, responsable: responsableDe(e.depto), tipo: e.tipo, periodo: e.periodo,
         base, expensaBase: base, agua, extras,
         deudaOriginal: original, meses, interes, deudaActual, pagado, pendiente,
+        // Parte de lo pagado que vino de cuotas de un plan (se muestra aparte en Mora)
+        pagadoCuotas: Math.min(pagado, round2(Number(e.pagadoCuotas) || 0)),
         tramosMora: tramos.filter((t) => t.base > 0.005),
         vencida: meses > 0 && pendiente >= 0.01,
         estado,

@@ -22,6 +22,7 @@ import {
     HISTORIAL_ANTICIPOS, totalPago,
 } from '../../constants/pagosMock';
 import * as ExpMod from '../../constants/expensasMock';
+import { calcularDeudas } from '../../constants/deudasMock';
 import { periodosConMovimientos } from '../../constants/periodos';
 import { textoMora } from '../../constants/moraMock';
 import { formatBs } from '../../constants/finanzasMock';
@@ -96,8 +97,11 @@ const anticipoChipSx = (estado) => {
 
 const tabGroupSx = {
     bgcolor: '#fff',
+    // En el celular las tres pestañas ocupan el ancho disponible sin salirse de la tarjeta
+    width: { xs: '100%', md: 'auto' },
     '& .MuiToggleButton-root': {
-        textTransform: 'none', fontWeight: 600, color: '#1F5F8B', borderColor: '#cdd8e3', px: 3, py: 1,
+        textTransform: 'none', fontWeight: 600, color: '#1F5F8B', borderColor: '#cdd8e3', px: { xs: 1, md: 3 }, py: 1,
+        flex: { xs: 1, md: 'none' }, lineHeight: 1.25,
     },
     '& .MuiToggleButton-root.Mui-selected': {
         bgcolor: '#1F5F8B', color: '#fff', '&:hover': { bgcolor: '#1C4E70' },
@@ -191,6 +195,9 @@ export default function Pagos() {
     const [menuAnchor, setMenuAnchor] = useState(null);
     const [pagoSel, setPagoSel] = useState(null);
     const [detalleAbierto, setDetalleAbierto] = useState(false);
+    // Lo que cada depto debe hoy, con mora (mismo calculo que Mora e intereses)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const deudaHoy = useMemo(() => calcularDeudas().reduce((m, d) => ({ ...m, [d.depto]: Math.round(((m[d.depto] || 0) + d.pendiente) * 100) / 100 }), {}), [tick, tab]);
     const [snack, setSnack] = useState(() => (location.state?.snack
         ? { open: true, msg: location.state.snack.msg, sev: location.state.snack.sev || 'success' }
         : { open: false, msg: '', sev: 'success' }));
@@ -357,7 +364,8 @@ export default function Pagos() {
                                         <TableCell><strong>Responsable</strong></TableCell>
                                         <TableCell><strong>Periodo aplicado</strong></TableCell>
                                         <TableCell><strong>Monto</strong></TableCell>
-                                        <TableCell><strong>Saldo posterior</strong></TableCell>
+                                        <TableCell><strong>Saldo al pagar</strong></TableCell>
+                                        <TableCell><strong>Deuda hoy</strong></TableCell>
                                         <TableCell><strong>Estado</strong></TableCell>
                                         <TableCell align="center"><strong></strong></TableCell>
                                     </TableRow>
@@ -365,7 +373,7 @@ export default function Pagos() {
                                 <TableBody>
                                     {pagosVisibles.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={9} align="center" sx={{ color: 'text.secondary', py: 3 }}>
+                                            <TableCell colSpan={10} align="center" sx={{ color: 'text.secondary', py: 3 }}>
                                                 No hay pagos registrados para {periodo}.
                                             </TableCell>
                                         </TableRow>
@@ -393,6 +401,9 @@ export default function Pagos() {
                                                     )}
                                                 </TableCell>
                                                 <TableCell sx={{ fontWeight: 600, color: p.saldoPosterior > 0 ? '#D9534F' : '#2E9D78' }}>{formatBs(p.saldoPosterior)}</TableCell>
+                                                <TableCell sx={{ fontWeight: 600, color: (deudaHoy[p.depto] || 0) > 0 ? '#D9534F' : '#2E9D78', whiteSpace: 'nowrap' }}>
+                                                    {(deudaHoy[p.depto] || 0) > 0 ? formatBs(deudaHoy[p.depto]) : 'Al dia'}
+                                                </TableCell>
                                                 <TableCell><Chip label={p.estado} size="small" sx={estadoChipSx(p.estado)} /></TableCell>
                                                 <TableCell align="center">
                                                     <IconButton size="small" onClick={(e) => abrirMenu(e, p)}>
@@ -421,8 +432,9 @@ export default function Pagos() {
                             <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.75 }}>¿Que significa cada columna?</Typography>
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                                 <strong>Monto</strong>: cuanto pago el depto en ese registro &nbsp;·&nbsp;
-                                <strong>Saldo posterior</strong>: cuanto le queda debiendo al edificio despues del pago &nbsp;·&nbsp;
-                                <strong>Completo</strong>: quedo al dia (saldo posterior Bs 0) &nbsp;·&nbsp;
+                                <strong>Saldo al pagar</strong>: lo que quedo debiendo ese dia, despues del pago &nbsp;·&nbsp;
+                                <strong>Deuda hoy</strong>: lo que el depto debe hoy, con la mora que se sumo despues (igual que en Mora e intereses) &nbsp;·&nbsp;
+                                <strong>Completo</strong>: quedo al dia (saldo al pagar Bs 0) &nbsp;·&nbsp;
                                 <strong>Parcial</strong>: aun queda saldo pendiente.
                             </Typography>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1, flexWrap: 'wrap' }}>
@@ -620,9 +632,12 @@ export default function Pagos() {
                                     )}
                                 </Box>
                                 <Box sx={{ p: 2, bgcolor: pagoSel.saldoPosterior > 0 ? '#FDE7E6' : '#E4F4EE', borderRadius: 2, textAlign: 'center' }}>
-                                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Saldo posterior</Typography>
+                                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Saldo al pagar ({pagoSel.fecha})</Typography>
                                     <Typography variant="h3" sx={{ fontWeight: 700, color: pagoSel.saldoPosterior > 0 ? '#D9534F' : '#2E9D78' }}>
                                         {formatBs(pagoSel.saldoPosterior)}
+                                    </Typography>
+                                    <Typography variant="caption" sx={{ display: 'block', mt: 0.5, fontWeight: 600, color: (deudaHoy[pagoSel.depto] || 0) > 0 ? '#D9534F' : '#2E9D78' }}>
+                                        Deuda hoy: {(deudaHoy[pagoSel.depto] || 0) > 0 ? `${formatBs(deudaHoy[pagoSel.depto])} con mora` : 'al dia'}
                                     </Typography>
                                 </Box>
                             </Box>
