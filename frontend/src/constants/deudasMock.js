@@ -22,6 +22,15 @@
 //      Los pagos cubren primero la mora acumulada y despues la expensa.
 //  Una expensa con estado 'Pagada' no genera deuda.
 //
+//  PLAN DE CUOTAS (planesCuotasMock): la expensa guarda e.plan = { id, congeladaHasta, limite }
+//  (limite = fecha de la proxima cuota que falta pagar).
+//    - Mientras el plan esta activo la expensa se paga solo con sus cuotas
+//      (no es "cobrable" en Registrar pago ni con anticipos).
+//    - Con interes congelado, la mora deja de contar desde congeladaHasta.
+//    - Si pasa la fecha de una cuota (limite) sin pagarla, el plan
+//      queda CANCELADO: la deuda vuelve a ser normal y la mora SIGUE DESDE DONDE
+//      ESTABA (los meses del plan no generan mora). Lo mismo al anular un plan:
+//      esos periodos sin mora se guardan en e.moraPausas = [{ desde, hasta, planId, motivo }].
 //  Moroso = depto con al menos una expensa VENCIDA (meses > 0) y con saldo.
 //  La fecha de referencia es la del sistema (new Date()), salvo que se pase otra.
 // ============================================================
@@ -170,6 +179,13 @@ const calcularMora = (e, original, fechas, config) => (moraSobreSaldo(config)
     ? calcularMoraSobreSaldo(original, abonosDe(e), fechas, config)
     : calcularMoraSobreTotal(original, fechas, config));
 
+const finDia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59);
+
+// Periodos en los que la expensa no genero mora (plan de cuotas con interes congelado)
+const pausasGuardadas = (e) => (e.moraPausas || [])
+    .map((p) => ({ desde: fechaDeTexto(p.desde), hasta: fechaDeTexto(p.hasta), planId: p.planId, motivo: p.motivo }))
+    .filter((p) => p.desde && p.hasta);
+
 // Situacion de UNA expensa a la fecha indicada.
 export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, dia = diaVencimiento() } = {}) => {
     const base = Number(e.base) || 0;
@@ -178,10 +194,23 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
     const extras = round2(original - base - agua);
     const pagado = round2(Number(e.pagado) || 0);
     const pagada = e.estado === 'Pagada';
+    // Plan con una cuota que paso su fecha sin pagarse: queda cancelado
+    const limitePlan = e.plan?.limite ? fechaDeTexto(e.plan.limite) : null;
+    const planVencido = !!e.plan && !pagada && !!limitePlan && hoy > finDia(limitePlan);
+    const enPlan = !!e.plan && !pagada && !planVencido;
+    const congeladaDesde = e.plan?.congeladaHasta ? fechaDeTexto(e.plan.congeladaHasta) : null;
+    // Plan activo con interes congelado: la mora se cuenta solo hasta el dia en que se firmo el plan
+    const congelada = enPlan && congeladaDesde ? congeladaDesde : null;
+    const hoyMora = congelada && congelada < hoy ? congelada : hoy;
+    // Plan cancelado: el tiempo que estuvo congelado no genera mora; despues sigue desde donde estaba
+    const pausas = pausasGuardadas(e);
+    if (planVencido && congeladaDesde) pausas.push({ desde: congeladaDesde, hasta: limitePlan, planId: e.plan.id, motivo: 'vencido' });
+    const fechasMora = fechasCobroMora(e.periodo, hoyMora, dia, config.aplicarMoraDesde)
+        .filter((f) => !pausas.some((p) => f > finDia(p.desde) && f <= finDia(p.hasta)));
 
     const { interes: moraGenerada, tramos } = pagada
         ? { interes: 0, tramos: [] }
-        : calcularMora(e, original, fechasCobroMora(e.periodo, hoy, dia, config.aplicarMoraDesde), config);
+        : calcularMora(e, original, fechasMora, config);
     // Meses con mora = meses en los que todavia se debia algo
     const meses = tramos.filter((t) => t.base > 0.005).length;
     const deudaActual = pagada ? original : round2(original + moraGenerada);
@@ -197,11 +226,24 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
         depto: e.depto, responsable: responsableDe(e.depto), tipo: e.tipo, periodo: e.periodo,
         base, expensaBase: base, agua, extras,
         deudaOriginal: original, meses, interes, deudaActual, pagado, pendiente,
+        // Parte de lo pagado que vino de cuotas de un plan activo (se muestra aparte en Mora).
+        // Si el plan se cancela o anula, esas cuotas cuentan como pagos normales de la deuda.
+        pagadoCuotas: enPlan ? Math.min(pagado, round2(Number(e.pagadoCuotas) || 0)) : 0,
         tramosMora: tramos.filter((t) => t.base > 0.005),
         vencida: meses > 0 && pendiente >= 0.01,
         estado,
-        // Sin el agua registrada la expensa no esta completa: todavia no se puede cobrar
-        cobrable: e.estado !== 'Agua pendiente',
+        planId: enPlan ? e.plan.id : null,
+        interesCongelado: !!congelada,
+        // Ultimo plan que se cancelo o anulo sin terminar de pagarse: { id, motivo, desde, hasta }
+        planTerminado: (() => {
+            if (pagada || enPlan) return null;
+            if (planVencido) return { id: e.plan.id, motivo: 'vencido', hasta: e.plan.limite, congelado: !!congeladaDesde };
+            const ultima = (e.moraPausas || []).at(-1);
+            return ultima ? { id: ultima.planId, motivo: ultima.motivo, hasta: ultima.hasta, congelado: true } : null;
+        })(),
+        // Sin el agua registrada la expensa no esta completa: todavia no se puede cobrar.
+        // Si esta en un plan de cuotas, se cobra con las cuotas del plan.
+        cobrable: e.estado !== 'Agua pendiente' && !enPlan,
     };
 };
 

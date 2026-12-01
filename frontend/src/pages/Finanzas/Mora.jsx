@@ -3,7 +3,7 @@ import {
     Box, Typography, Paper, Button, TextField, Select, MenuItem, Alert,
     IconButton, Table, TableHead, TableBody, TableRow, TableCell,
     Dialog, DialogTitle, DialogContent, DialogActions, Divider, CircularProgress, Snackbar,
-    Menu,
+    Menu, Chip,
 } from '@mui/material';
 import SettingsIcon from '@mui/icons-material/Settings';
 import PercentIcon from '@mui/icons-material/Percent';
@@ -21,11 +21,12 @@ import CampoInteresMora from '../../components/CampoInteresMora';
 import {
     CONFIG_MORA, METODOS_MORA, APLICAR_MORA_DESDE, TIPOS_CALCULO, OPCIONES_BASE_MORA, AYUDA_BASE_MORA,
     esMontoFijo, valorMora, etiquetaMora, formaCalculoMora, textoMora,
-    describirReglaMora, validarConfigMora, guardarConfigMora,
+    describirReglaMora, validarConfigMora, guardarConfigMora, moraSobreSaldo,
 } from '../../constants/moraMock';
 import { REGLAS_PERIODO, DIAS_VENCIMIENTO, textoDiaVencimiento } from '../../constants/configuracionMock';
-import { deudasVencidas, diaVencimiento as diaVencimientoNum } from '../../constants/deudasMock';
+import { deudasVencidas, diaVencimiento as diaVencimientoNum, round2 } from '../../constants/deudasMock';
 import { periodoEnCurso } from '../../constants/periodos';
+import { PLANES_CUOTAS, resumenPlan } from '../../constants/planesCuotasMock';
 import { formatBs } from '../../constants/finanzasMock';
 
 // Helpers de conversion mes "YYYY-MM" <-> "Octubre 2026"
@@ -67,6 +68,18 @@ function DatoRegla({ etiqueta, valor, icon, color, bg }) {
     );
 }
 
+// Columna sobre la que se calcula la mora (se resalta en la tabla y en el detalle)
+const COLOR_BASE = { bg: '#FFF4DB', texto: '#8A5A00' };
+const estiloBase = { bgcolor: COLOR_BASE.bg };
+function EtiquetaBase({ enLinea = false }) {
+    return (
+        <Typography component="span" variant="caption"
+            sx={{ display: enLinea ? 'inline' : 'block', color: COLOR_BASE.texto, fontWeight: 700, fontSize: '0.68rem', ml: enLinea ? 0.5 : 0 }}>
+            {enLinea ? '(base de la mora)' : 'Base de la mora'}
+        </Typography>
+    );
+}
+
 export default function Mora() {
     const navigate = useNavigate();
     const [config, setConfig] = useState({ ...CONFIG_MORA });
@@ -104,6 +117,11 @@ export default function Mora() {
     const irARegistrarPago = () => {
         const f = filaSel;
         cerrarMenu();
+        // Una deuda en plan de cuotas se paga con sus cuotas
+        if (f.planId) {
+            verPlan(f.planId);
+            return;
+        }
         // Redondeo a 2 decimales antes de pasarlo para evitar que RegistrarPago
         // precargue algo tipo "395.9999999999996" en el campo de monto.
         const montoRedondo = Math.round(((f.pendiente ?? f.deudaActual) || 0) * 100) / 100;
@@ -121,16 +139,48 @@ export default function Mora() {
     // Se recalculan con la fecha del sistema; el tick (cada 5s) refresca la vista
     // si cambia la fecha de la computadora.
     // config se reemplaza al guardar: cualquier cambio de la regla recalcula las deudas
+    // Cada fila se lee como una cuenta:
+    //   Deuda original - Pagos y anticipos = Saldo capital
+    //   Saldo capital + Interes = Deuda total (lo que se debe hoy)
     const filas = useMemo(
-        () => deudasVencidas({ config, dia: diaVencimientoNum(diaVencimiento) }),
+        () => deudasVencidas({ config, dia: diaVencimientoNum(diaVencimiento) }).map((f) => {
+            const saldoCapital = round2(Math.max(0, f.deudaOriginal - f.pagado));
+            // Interes que todavia se debe (si los pagos ya cubrieron parte de la mora, es menor al generado)
+            const interesPendiente = round2(f.pendiente - saldoCapital);
+            // Pagos y anticipos van en una columna y las cuotas de un plan en otra
+            const pagosNormales = round2(f.pagado - f.pagadoCuotas);
+            return { ...f, saldoCapital, interesPendiente, pagosNormales };
+        }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [config, diaVencimiento, tick],
     );
+    // Avance de cada plan de cuotas que aparece en la tabla
+    const planes = useMemo(() => {
+        const ids = new Set(filas.map((f) => f.planId).filter(Boolean));
+        return Object.fromEntries(PLANES_CUOTAS.filter((p) => ids.has(p.id)).map((p) => [p.id, { plan: p, ...resumenPlan(p) }]));
+    }, [filas]);
+    const verPlan = (planId) => navigate('/finanzas/pagos', { state: { tab: 'cuotas', verPlan: planId } });
     const regla = describirReglaMora(config);
     const errorConfig = validarConfigMora(cfgDraft);
     const draftFijo = cfgDraft.metodo === METODOS_MORA.MONTO_FIJO;
-    // Total vencido = suma de los pendientes (no de la deuda actual total)
-    const totalVencido = filas.reduce((acc, f) => acc + f.pendiente, 0);
+    // Deudas en un plan de cuotas: lo que "toca" pagar es la cuota actual, no toda la deuda.
+    // La cuota se muestra una vez por plan (en la primera fila del plan).
+    const primeraFilaDePlan = {};
+    filas.forEach((f) => { if (f.planId && !primeraFilaDePlan[f.planId]) primeraFilaDePlan[f.planId] = f.id; });
+    const cuotaDe = (f) => (f.planId && planes[f.planId] ? planes[f.planId] : null);
+    const sinPlan = filas.filter((f) => !cuotaDe(f));
+    const planesEnTabla = Object.values(planes);
+    // Total vencido = deudas sin plan + la cuota que toca de cada plan
+    const totalSinPlan = sinPlan.reduce((acc, f) => acc + f.pendiente, 0);
+    const totalCuotas = planesEnTabla.reduce((acc, p) => acc + (p.proxima?.aPagar || 0), 0);
+    const totalEnPlanes = planesEnTabla.reduce((acc, p) => acc + (p.saldo || 0), 0);
+    const totalVencido = totalSinPlan + totalCuotas;
+    const totalCapital = sinPlan.reduce((acc, f) => acc + f.saldoCapital, 0);
+    const totalInteres = sinPlan.reduce((acc, f) => acc + f.interesPendiente, 0);
+    // Sobre que columna se calcula la mora (Configurar mora > Mora con pagos parciales)
+    const baseEsSaldo = moraSobreSaldo(config);
+    // La columna "Cuotas del plan" solo aparece si alguna deuda esta o estuvo en un plan
+    const hayCuotas = filas.some((f) => f.planId || f.pagadoCuotas > 0);
 
     const abrirConfig = () => {
         // Siempre leer el ultimo valor compartido (por si lo cambiaron en Configuracion financiera)
@@ -197,46 +247,127 @@ export default function Mora() {
                 <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>Regla aplicada</Typography>
                 <Typography variant="body2">{regla.texto}</Typography>
                 {regla.ejemplo && <Typography variant="body2">{regla.ejemplo}</Typography>}
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                    En la tabla, la columna marcada como <strong>Base de la mora</strong> es sobre la que se calcula
+                    ({baseEsSaldo ? 'saldo capital: lo que faltaba pagar en cada fecha de cobro' : 'deuda original: aunque se haya pagado una parte'}).
+                </Typography>
             </Alert>
 
             {/* Deudas vencidas */}
             <Paper sx={{ p: 3, borderRadius: 2, mb: 2 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>Deudas vencidas</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, mb: { xs: 0.5, md: 1.5 } }}>Deudas vencidas</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'block', md: 'none' }, mb: 1 }}>
+                    Desliza la tabla hacia los lados para ver todas las columnas →
+                </Typography>
                 <Box sx={{ overflowX: 'auto' }}>
-                    <Table size="small" sx={{ minWidth: 820 }}>
+                    <Table size="small" sx={{ minWidth: 1000, '& td': { whiteSpace: 'nowrap' } }}>
                         <TableHead>
+                            {/* Grupos: la deuda | la mora | lo que se debe hoy */}
+                            <TableRow sx={{ bgcolor: '#F1F5FA' }}>
+                                <TableCell colSpan={2} />
+                                <TableCell colSpan={hayCuotas ? 4 : 3} align="center" sx={{ fontWeight: 700, color: '#1F5F8B', bgcolor: '#E4EEF5', borderLeft: '2px solid #fff' }}>
+                                    Deuda
+                                </TableCell>
+                                <TableCell colSpan={3} align="center" sx={{ fontWeight: 700, color: '#8A5A00', bgcolor: '#FDF0D5', borderLeft: '2px solid #fff' }}>
+                                    Mora
+                                </TableCell>
+                                <TableCell colSpan={2} />
+                            </TableRow>
                             <TableRow sx={{ bgcolor: '#F1F5FA' }}>
                                 <TableCell><strong>Dpto.</strong></TableCell>
                                 <TableCell><strong>Periodo</strong></TableCell>
-                                <TableCell><strong>Deuda original</strong></TableCell>
-                                <TableCell><strong>Meses</strong></TableCell>
-                                <TableCell><strong>Tasa</strong></TableCell>
-                                <TableCell><strong>Interes</strong></TableCell>
-                                <TableCell><strong>Deuda actual</strong></TableCell>
+                                <TableCell align="right" sx={!baseEsSaldo ? estiloBase : undefined}>
+                                    <strong>Deuda original</strong>
+                                    {!baseEsSaldo && <EtiquetaBase />}
+                                </TableCell>
+                                <TableCell align="right"><strong>Pagos y anticipos</strong></TableCell>
+                                {hayCuotas && <TableCell align="right"><strong>Cuotas del plan</strong></TableCell>}
+                                <TableCell align="right" sx={baseEsSaldo ? estiloBase : undefined}>
+                                    <strong>Saldo capital</strong>
+                                    {baseEsSaldo && <EtiquetaBase />}
+                                </TableCell>
+                                <TableCell align="center"><strong>Meses de atraso</strong></TableCell>
+                                <TableCell align="center"><strong>Tasa</strong></TableCell>
+                                <TableCell align="right"><strong>Interes</strong></TableCell>
+                                <TableCell align="right" sx={{ bgcolor: '#FBEAE9' }}><strong>Deuda total</strong></TableCell>
                                 <TableCell align="center"><strong>Accion</strong></TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>
                             {filas.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={8} align="center" sx={{ color: '#2E9D78', fontWeight: 600, py: 3 }}>
+                                    <TableCell colSpan={hayCuotas ? 11 : 10} align="center" sx={{ color: '#2E9D78', fontWeight: 600, py: 3 }}>
                                         ✓ Sin deudas vencidas pendientes. Todas las moras fueron cubiertas.
                                     </TableCell>
                                 </TableRow>
                             ) : filas.map((f) => (
                                 <TableRow key={f.id}>
                                     <TableCell>{f.depto}</TableCell>
-                                    <TableCell>{f.periodo}</TableCell>
-                                    <TableCell>{formatBs(f.deudaOriginal)}</TableCell>
-                                    <TableCell>{f.meses}</TableCell>
-                                    <TableCell>{valorMora(config)}</TableCell>
-                                    <TableCell sx={{ color: '#D9534F', fontWeight: 600 }}>{formatBs(f.interes)}</TableCell>
-                                    <TableCell sx={{ color: '#D9534F', fontWeight: 700 }}>
-                                        {formatBs(f.deudaActual)}
-                                        {f.pagado > 0 && (
-                                            <Typography variant="caption" sx={{ display: 'block', color: '#2E9D78', fontWeight: 600 }}>
-                                                − {formatBs(f.pagado)} pagado
+                                    <TableCell sx={{ whiteSpace: 'normal !important', minWidth: 150, maxWidth: 200 }}>
+                                        {f.periodo}
+                                        {f.planId && planes[f.planId] && (
+                                            <Box sx={{ mt: 0.5 }}>
+                                                <Chip size="small" clickable onClick={() => verPlan(f.planId)}
+                                                    label={`Plan ${f.planId} · ${planes[f.planId].pagadas} de ${planes[f.planId].plan.nCuotas} cuotas`}
+                                                    sx={{
+                                                        height: 22, fontSize: '0.7rem', fontWeight: 600,
+                                                        bgcolor: planes[f.planId].vencidas > 0 ? '#FBEAE9' : '#E4EEF5',
+                                                        color: planes[f.planId].vencidas > 0 ? '#D9534F' : '#1F5F8B',
+                                                    }} />
+                                                <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', fontSize: '0.68rem' }}>
+                                                    {planes[f.planId].vencidas > 0 ? `${planes[f.planId].vencidas} cuota(s) atrasada(s)` : 'Al dia'}
+                                                    {f.interesCongelado ? ' · interes congelado' : ' · interes corre'}
+                                                </Typography>
+                                            </Box>
+                                        )}
+                                        {!f.planId && f.planTerminado && (
+                                            <Box sx={{ mt: 0.5 }}>
+                                                <Chip size="small" clickable onClick={() => verPlan(f.planTerminado.id)}
+                                                    label={`Plan ${f.planTerminado.id} ${f.planTerminado.motivo === 'anulado' ? 'anulado' : 'cancelado'}`}
+                                                    sx={{ height: 22, fontSize: '0.7rem', fontWeight: 600, bgcolor: '#FBEAE9', color: '#B23B37' }} />
+                                                <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', fontSize: '0.68rem' }}>
+                                                    {f.planTerminado.motivo === 'anulado' ? `Anulado el ${f.planTerminado.hasta}` : `Vencio el ${f.planTerminado.hasta}`}
+                                                    {f.planTerminado.congelado ? ' · la mora sigue desde donde estaba' : ''}
+                                                </Typography>
+                                            </Box>
+                                        )}
+                                    </TableCell>
+                                    <TableCell align="right" sx={!baseEsSaldo ? { ...estiloBase, fontWeight: 600 } : undefined}>{formatBs(f.deudaOriginal)}</TableCell>
+                                    <TableCell align="right" sx={{ color: f.pagosNormales > 0 ? '#2E9D78' : 'text.secondary', fontWeight: 600 }}>
+                                        {f.pagosNormales > 0 ? `− ${formatBs(f.pagosNormales)}` : '—'}
+                                    </TableCell>
+                                    {hayCuotas && (
+                                        <TableCell align="right" sx={{ color: f.pagadoCuotas > 0 ? '#2E9D78' : 'text.secondary', fontWeight: 600 }}>
+                                            {f.pagadoCuotas > 0 ? `− ${formatBs(f.pagadoCuotas)}` : '—'}
+                                        </TableCell>
+                                    )}
+                                    <TableCell align="right" sx={baseEsSaldo ? { ...estiloBase, fontWeight: 600 } : { fontWeight: 600 }}>{formatBs(f.saldoCapital)}</TableCell>
+                                    <TableCell align="center">{f.meses}</TableCell>
+                                    <TableCell align="center">{valorMora(config)}</TableCell>
+                                    <TableCell align="right" sx={{ color: '#D9534F', fontWeight: 600 }}>
+                                        + {formatBs(f.interesPendiente)}
+                                        {f.interesPendiente < f.interes - 0.005 && (
+                                            <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary' }}>
+                                                de {formatBs(f.interes)} generado
                                             </Typography>
+                                        )}
+                                    </TableCell>
+                                    <TableCell align="right" sx={{ color: '#D9534F', fontWeight: 700, bgcolor: '#FDF5F4', whiteSpace: 'normal !important', minWidth: 120, maxWidth: 150 }}>
+                                        {!cuotaDe(f) ? formatBs(f.pendiente) : primeraFilaDePlan[f.planId] === f.id && cuotaDe(f).proxima ? (
+                                            <>
+                                                {formatBs(cuotaDe(f).proxima.aPagar)}
+                                                <Typography variant="caption" sx={{ display: 'block', color: '#1F5F8B', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                                    Cuota {cuotaDe(f).proxima.numero} de {cuotaDe(f).plan.nCuotas}
+                                                </Typography>
+                                                <Typography variant="caption" sx={{ display: 'block', color: '#1F5F8B', whiteSpace: 'nowrap' }}>
+                                                    vence {cuotaDe(f).proxima.vence}
+                                                </Typography>
+                                                <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', whiteSpace: 'nowrap' }}>
+                                                    En el plan: {formatBs(cuotaDe(f).saldo)}
+                                                </Typography>
+                                            </>
+                                        ) : (
+                                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>En la cuota del plan {f.planId}</Typography>
                                         )}
                                     </TableCell>
                                     <TableCell align="center">
@@ -249,11 +380,32 @@ export default function Mora() {
                         </TableBody>
                     </Table>
                 </Box>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                    Deuda original − Pagos y anticipos{hayCuotas ? ' − Cuotas del plan' : ''} = <strong>Saldo capital</strong> · Saldo capital + Interes = <strong>Deuda total</strong>
+                    {planesEnTabla.length > 0 && <> · En un plan de cuotas, la <strong>Deuda total</strong> es la cuota que toca pagar</>}
+                </Typography>
             </Paper>
 
             {/* Total de la deuda vencida */}
-            <Paper sx={{ p: 2.5, borderRadius: 2, mb: 2, bgcolor: '#FBEAE9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Typography sx={{ fontWeight: 700, color: '#D9534F' }}>Total de deuda vencida</Typography>
+            <Paper sx={{ p: 2.5, borderRadius: 2, mb: 2, bgcolor: '#FBEAE9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <Box>
+                    <Typography sx={{ fontWeight: 700, color: '#D9534F' }}>Total de deuda vencida</Typography>
+                    {filas.length > 0 && planesEnTabla.length === 0 && (
+                        <Typography variant="caption" color="text.secondary">
+                            Saldo capital {formatBs(totalCapital)} + interes {formatBs(totalInteres)}
+                        </Typography>
+                    )}
+                    {planesEnTabla.length > 0 && (
+                        <>
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                Deudas sin plan {formatBs(totalSinPlan)} + cuotas que tocan pagar {formatBs(totalCuotas)}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                Deuda completa en planes de cuotas: {formatBs(totalEnPlanes)} (se paga por cuotas)
+                            </Typography>
+                        </>
+                    )}
+                </Box>
                 <Typography variant="h3" sx={{ fontWeight: 700, color: '#D9534F' }}>{formatBs(totalVencido)}</Typography>
             </Paper>
 
@@ -399,8 +551,30 @@ export default function Mora() {
                                 <Typography variant="body2" sx={{ fontWeight: 600, color: '#2E9D78' }}>{formatBs(detalle.agua ?? 0)}</Typography>
                             </Box>
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, borderTop: '1px dashed #CFDCEA', mt: 0.5, pt: 0.75 }}>
-                                <Typography variant="body2" sx={{ fontWeight: 700 }}>Deuda original</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                    Deuda original {!moraSobreSaldo(config) && <EtiquetaBase enLinea />}
+                                </Typography>
                                 <Typography variant="body2" sx={{ fontWeight: 700 }}>{formatBs(detalle.deudaOriginal)}</Typography>
+                            </Box>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
+                                <Typography variant="body2" color="text.secondary">Pagos y anticipos</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: detalle.pagosNormales > 0 ? '#2E9D78' : 'text.secondary' }}>
+                                    {detalle.pagosNormales > 0 ? `− ${formatBs(detalle.pagosNormales)}` : '—'}
+                                </Typography>
+                            </Box>
+                            {(detalle.planId || detalle.pagadoCuotas > 0) && (
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
+                                    <Typography variant="body2" color="text.secondary">Cuotas del plan{detalle.planId ? ` ${detalle.planId}` : ''}</Typography>
+                                    <Typography variant="body2" sx={{ fontWeight: 700, color: detalle.pagadoCuotas > 0 ? '#2E9D78' : 'text.secondary' }}>
+                                        {detalle.pagadoCuotas > 0 ? `− ${formatBs(detalle.pagadoCuotas)}` : '—'}
+                                    </Typography>
+                                </Box>
+                            )}
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, borderTop: '1px dashed #CFDCEA', mt: 0.5, pt: 0.75 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                    Saldo capital {moraSobreSaldo(config) && <EtiquetaBase enLinea />}
+                                </Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>{formatBs(detalle.saldoCapital)}</Typography>
                             </Box>
 
                             <Divider sx={{ my: 1.5 }} />
@@ -429,19 +603,39 @@ export default function Mora() {
 
                             <Divider sx={{ my: 1.5 }} />
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
-                                <Typography variant="body2" sx={{ fontWeight: 600 }}>Interes acumulado</Typography>
-                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#D9534F' }}>{formatBs(detalle.interes)}</Typography>
+                                <Typography variant="body2" color="text.secondary">Saldo capital</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatBs(detalle.saldoCapital)}</Typography>
                             </Box>
-                            {detalle.pagado > 0 && (
-                                <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
-                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>Pagado</Typography>
-                                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#2E9D78' }}>− {formatBs(detalle.pagado)}</Typography>
-                                </Box>
-                            )}
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
-                                <Typography variant="body2" sx={{ fontWeight: 700 }}>{detalle.pagado > 0 ? 'Saldo pendiente' : 'Deuda actual'}</Typography>
+                                <Typography variant="body2" color="text.secondary">
+                                    Interes{detalle.interesPendiente < detalle.interes - 0.005 ? ` (de ${formatBs(detalle.interes)} generado)` : ' acumulado'}
+                                </Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: '#D9534F' }}>+ {formatBs(detalle.interesPendiente)}</Typography>
+                            </Box>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.5, borderTop: '1px dashed #CFDCEA', mt: 0.5, pt: 0.75 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>{cuotaDe(detalle) ? 'Deuda de este periodo' : 'Deuda total'}</Typography>
                                 <Typography variant="h3" sx={{ fontWeight: 700, color: '#D9534F' }}>{formatBs(detalle.pendiente)}</Typography>
                             </Box>
+                            {cuotaDe(detalle) && cuotaDe(detalle).proxima && (
+                                <Box sx={{ bgcolor: '#E4EEF5', borderRadius: 2, p: 1.5, mt: 1.5 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 700, color: '#1F5F8B' }}>
+                                        En el plan de cuotas {detalle.planId}
+                                    </Typography>
+                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5 }}>
+                                        <Typography variant="body2" color="text.secondary">
+                                            Cuota que toca: {cuotaDe(detalle).proxima.numero} de {cuotaDe(detalle).plan.nCuotas} (vence {cuotaDe(detalle).proxima.vence})
+                                        </Typography>
+                                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{formatBs(cuotaDe(detalle).proxima.aPagar)}</Typography>
+                                    </Box>
+                                    <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                                        <Typography variant="body2" color="text.secondary">Deuda en el plan</Typography>
+                                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{formatBs(cuotaDe(detalle).saldo)}</Typography>
+                                    </Box>
+                                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                                        Si la cuota no se paga hasta su fecha, el plan se cancela.
+                                    </Typography>
+                                </Box>
+                            )}
                         </DialogContent>
                     </>
                 )}
@@ -455,7 +649,7 @@ export default function Mora() {
                 </MenuItem>
                 <MenuItem onClick={irARegistrarPago}>
                     <PaidIcon fontSize="small" sx={{ mr: 1, color: '#2E9D78' }} />
-                    Registrar pago
+                    {filaSel?.planId ? 'Ver plan de cuotas' : 'Registrar pago'}
                 </MenuItem>
             </Menu>
 

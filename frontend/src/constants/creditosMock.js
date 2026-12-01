@@ -4,7 +4,11 @@
 //  "Recibir Bs 1.000 de un depto y disminuir en base a los cargos
 //  mensuales que le llegan": cuando una expensa queda LISTA PARA COBRAR
 //  (al registrar el agua), si el depto tiene saldo a favor de anticipos,
-//  se descuenta solo.
+//  se descuenta sola. Lo que sobra queda como saldo a favor.
+//
+//  Un anticipo solo se registra cuando el depto NO debe (Registrar anticipo
+//  lo bloquea): si debe, se cobra con Registrar pago (total o parcial) o con
+//  un plan de cuotas.
 //
 //  Sigue la misma convencion que Registrar pago:
 //    - se crea una fila en PAGOS_MOCK con medio 'Crédito a favor', monto 0
@@ -36,9 +40,9 @@ export const creditoDisponible = (depto) => round2(HISTORIAL_ANTICIPOS
     .reduce((s, a) => s + (Number(a.credito) || 0), 0));
 
 // Aplica el credito disponible a una expensa. Devuelve el monto aplicado (0 si no habia credito).
-export const aplicarCreditoAutomatico = (expensaId) => {
+export const aplicarCreditoAutomatico = (expensaId, fecha = fechaHoy()) => {
     const exp = EXPENSAS_MOCK.find((e) => e.id === expensaId);
-    if (!exp || exp.estado !== 'Lista') return 0;
+    if (!exp || exp.estado !== 'Lista' || exp.plan) return 0;
 
     const sit = situacionExpensa(exp);
     const credito = creditoDisponible(exp.depto);
@@ -46,7 +50,6 @@ export const aplicarCreditoAutomatico = (expensaId) => {
     if (aplicar <= 0) return 0;
 
     const codigo = siguienteCodigoPago();
-    const fecha = fechaHoy();
     const saldoDespues = round2(sit.pendiente - aplicar);
 
     // 1) Fila del pago (aparece en el historial de Pagos y en Estado de cuenta)
@@ -88,3 +91,4 @@ export const aplicarCreditoAutomatico = (expensaId) => {
     registrarAbono(exp, aplicar, fecha);
     return aplicar;
 };
+

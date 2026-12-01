@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import {
     Box, Typography, Paper, Button, Select, MenuItem, Chip, Snackbar, Alert, Divider, Table, TableHead, TableBody, TableRow, TableCell,
+    ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
@@ -16,6 +17,24 @@ import {
 } from '../../constants/expensasMock';
 import { formatBs } from '../../constants/finanzasMock';
 
+// Un depto ya tiene su expensa de ese periodo?
+const tieneExpensa = (periodo, depto) => EXPENSAS_MOCK.some((e) => e.periodo === periodo && e.depto === depto);
+
+// Deptos que todavia no tienen la expensa del periodo
+const pendientesDe = (periodo) => (periodo ? DEPARTAMENTOS_ACTIVOS.filter((d) => !tieneExpensa(periodo, d.id)) : []);
+
+// Periodos que se pueden generar: meses YA CERRADOS (segun fecha del sistema)
+// en los que al menos un depto no tiene su expensa. El mes en curso nunca aparece.
+const periodosConPendientes = () => periodosDisponibles().filter((p) => pendientesDe(p).length > 0);
+
+// Ultimo numero usado en los codigos EX-0000 (el siguiente es este + 1)
+const ultimaSerie = () => EXPENSAS_MOCK.reduce((max, e) => {
+    const n = Number(String(e.id).replace(/\D/g, ''));
+    return Number.isFinite(n) && n > max ? n : max;
+}, 0);
+
+const MODOS = { MASIVO: 'masivo', DEPTO: 'depto' };
+
 export default function GenerarExpensas() {
     const navigate = useNavigate();
 
@@ -26,17 +45,14 @@ export default function GenerarExpensas() {
         return () => clearInterval(h);
     }, []);
 
-    // Periodos que se pueden generar: meses YA CERRADOS (segun fecha del sistema)
-    // que todavia no tienen expensas generadas. El mes en curso nunca aparece.
-    const periodosGenerables = useMemo(() =>
-        periodosDisponibles().filter((p) => !EXPENSAS_MOCK.some((e) => e.periodo === p)),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [tick]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const periodosGenerables = useMemo(() => periodosConPendientes(), [tick]);
 
-    const [periodo, setPeriodo] = useState(() => {
-        const disp = periodosDisponibles().filter((p) => !EXPENSAS_MOCK.some((e) => e.periodo === p));
-        return disp[0] || '';
-    });
+    const [periodo, setPeriodo] = useState(() => periodosConPendientes()[0] || '');
+
+    // Masivo (por defecto): todos los deptos pendientes. Por departamento: solo el elegido.
+    const [modo, setModo] = useState(MODOS.MASIVO);
+    const [deptoElegido, setDeptoElegido] = useState('');
     const periodoActualEnCurso = periodoEnCurso();
 
     const [snack, setSnack] = useState({ open: false, msg: '', sev: 'success' });
@@ -49,35 +65,41 @@ export default function GenerarExpensas() {
         }
     }, [periodosGenerables, periodo]);
 
-    // Agrupa deptos por tipo para el preview
-    const bloques = useMemo(() => {
-        const grupos = { A: [], B: [], C: [] };
-        DEPARTAMENTOS_ACTIVOS.forEach((d) => { if (grupos[d.tipo]) grupos[d.tipo].push(d); });
-        return [
-            { tipo: 'A', alicuota: ALICUOTAS.A, deptos: grupos.A },
-            { tipo: 'B', alicuota: ALICUOTAS.B, deptos: grupos.B },
-            { tipo: 'C', alicuota: ALICUOTAS.C, deptos: grupos.C },
-        ];
-    }, []);
+    // Deptos del periodo que aun no tienen expensa
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const pendientes = useMemo(() => pendientesDe(periodo), [periodo, tick]);
+    const yaGenerados = DEPARTAMENTOS_ACTIVOS.length - pendientes.length;
+
+    // En modo por departamento, si el elegido ya no esta pendiente se usa el primero que falte
+    const deptoSel = pendientes.some((d) => d.id === deptoElegido) ? deptoElegido : (pendientes[0]?.id ?? '');
+    const aGenerar = useMemo(
+        () => (modo === MODOS.DEPTO ? pendientes.filter((d) => d.id === deptoSel) : pendientes),
+        [modo, pendientes, deptoSel],
+    );
+
+    // Agrupa por tipo para el preview (solo los deptos que se van a generar)
+    const bloques = useMemo(() => ['A', 'B', 'C']
+        .map((tipo) => ({ tipo, alicuota: ALICUOTAS[tipo], deptos: aGenerar.filter((d) => d.tipo === tipo) }))
+        .filter((b) => b.deptos.length > 0), [aGenerar]);
 
     // Cargos extra registrados durante el mes (se suman a cada depto al generar)
     const extrasDe = (d) => (periodo ? totalCargosPendientes(periodo, d.id) : 0);
     const totalExtrasGen = bloques.reduce((s, b) => s + b.deptos.reduce((t, d) => t + extrasDe(d), 0), 0);
     const totalGeneracion = bloques.reduce((s, b) => s + b.alicuota * b.deptos.length, 0) + totalExtrasGen;
 
-    const yaGenerado = EXPENSAS_MOCK.some((e) => e.periodo === periodo);
+    const yaGenerado = periodo !== '' && pendientes.length === 0;
 
     const confirmarGeneracion = () => {
         if (!periodo) {
             setSnack({ open: true, msg: 'No hay periodos disponibles para generar.', sev: 'warning' });
             return;
         }
-        if (yaGenerado) {
+        if (aGenerar.length === 0) {
             setSnack({ open: true, msg: `Las expensas de ${periodo} ya fueron generadas.`, sev: 'warning' });
             return;
         }
         const fecha = new Date().toLocaleDateString('es-BO');
-        let serie = EXPENSAS_MOCK.length;
+        let serie = ultimaSerie();
         let conExtras = 0;
         bloques.forEach((b) => {
             b.deptos.forEach((d) => {
@@ -100,9 +122,17 @@ export default function GenerarExpensas() {
                 if (aplicarCargosPendientes(nueva) > 0) { recalcularTotalExpensa(nueva); conExtras += 1; }
             });
         });
+        const extrasTxt = conExtras ? `, ${conExtras} con cargos extra` : '';
+
+        // Por departamento: se queda en la pantalla para seguir con el siguiente depto
+        if (modo === MODOS.DEPTO) {
+            setSnack({ open: true, msg: `Expensa de ${periodo} generada para el Depto. ${deptoSel}${extrasTxt}. Falta registrar el agua.`, sev: 'success' });
+            setTick((t) => t + 1);
+            return;
+        }
         navigate('/finanzas/expensas', {
             state: {
-                snack: { open: true, msg: `Expensas de ${periodo} generadas (${DEPARTAMENTOS_ACTIVOS.length} deptos${conExtras ? `, ${conExtras} con cargos extra` : ''}). Falta registrar el agua.`, sev: 'success' },
+                snack: { open: true, msg: `Expensas de ${periodo} generadas (${aGenerar.length} deptos${extrasTxt}). Falta registrar el agua.`, sev: 'success' },
             },
         });
     };
@@ -150,9 +180,47 @@ export default function GenerarExpensas() {
                         Todos los periodos ya cerrados tienen expensas generadas. Esperar a que termine el mes en curso para habilitar el siguiente.
                     </Alert>
                 ) : (
-                    <Select fullWidth value={periodo} onChange={(e) => setPeriodo(e.target.value)}>
-                        {periodosGenerables.map((p) => <MenuItem key={p} value={p}>{p}</MenuItem>)}
-                    </Select>
+                    <>
+                        <Select fullWidth value={periodo} onChange={(e) => setPeriodo(e.target.value)}>
+                            {periodosGenerables.map((p) => <MenuItem key={p} value={p}>{p}</MenuItem>)}
+                        </Select>
+
+                        <Typography variant="body2" sx={{ fontWeight: 700, mt: 2.5, mb: 1 }}>Forma de generar</Typography>
+                        <ToggleButtonGroup
+                            exclusive
+                            value={modo}
+                            onChange={(e, v) => v && setModo(v)}
+                            sx={{
+                                flexWrap: 'wrap',
+                                '& .MuiToggleButton-root': { textTransform: 'none', px: 3 },
+                                '& .MuiToggleButton-root.Mui-selected': {
+                                    bgcolor: '#1F5F8B', color: '#fff',
+                                    '&:hover': { bgcolor: '#1C4E70' },
+                                },
+                            }}
+                        >
+                            <ToggleButton value={MODOS.MASIVO}>Todos los departamentos</ToggleButton>
+                            <ToggleButton value={MODOS.DEPTO}>Por departamento</ToggleButton>
+                        </ToggleButtonGroup>
+
+                        {modo === MODOS.DEPTO && pendientes.length > 0 && (
+                            <Box sx={{ mt: 2 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 700, mb: 1 }}>Departamento</Typography>
+                                <Select fullWidth value={deptoSel} onChange={(e) => setDeptoElegido(e.target.value)}>
+                                    {pendientes.map((d) => (
+                                        <MenuItem key={d.id} value={d.id}>Depto. {d.id} · Tipo {d.tipo} · {d.responsable}</MenuItem>
+                                    ))}
+                                </Select>
+                            </Box>
+                        )}
+
+                        {yaGenerados > 0 && pendientes.length > 0 && (
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                                {yaGenerados} de {DEPARTAMENTOS_ACTIVOS.length} deptos ya tienen la expensa de {periodo}.
+                                Solo se muestran los que faltan.
+                            </Typography>
+                        )}
+                    </>
                 )}
                 {yaGenerado && (
                     <Typography variant="caption" sx={{ color: '#D9534F', display: 'block', mt: 1 }}>
@@ -208,7 +276,7 @@ export default function GenerarExpensas() {
 
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                        Total a generar ({DEPARTAMENTOS_ACTIVOS.length} deptos)
+                        Total a generar ({aGenerar.length} depto{aGenerar.length !== 1 ? 's' : ''})
                     </Typography>
                     <Typography variant="h4" sx={{ fontWeight: 700, color: '#1F5F8B' }}>{formatBs(totalGeneracion)}</Typography>
                 </Box>
@@ -228,8 +296,8 @@ export default function GenerarExpensas() {
                     Cancelar
                 </Button>
                 <Button variant="contained" startIcon={<TaskAltIcon />} onClick={confirmarGeneracion}
-                    disabled={yaGenerado || periodosGenerables.length === 0}>
-                    Confirmar generacion
+                    disabled={aGenerar.length === 0 || periodosGenerables.length === 0}>
+                    {modo === MODOS.DEPTO && deptoSel ? `Generar Depto. ${deptoSel}` : 'Confirmar generacion'}
                 </Button>
             </Box>
 

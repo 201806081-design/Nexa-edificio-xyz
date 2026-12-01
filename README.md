@@ -8,7 +8,7 @@ Proyecto académico del equipo **Nexa** (Taller de Ingeniería de Software).
 |---|---|---|
 | Backend (Operativo y Seguridad) | Diego Armando Alvarez Guzman | Node.js, Express, Prisma, PostgreSQL, JWT |
 | Backend (Financiero) | Compañero Backend Financiero | Node.js, Express, Prisma, PostgreSQL |
-| Frontend (1 y 2) | Oscar Tarque Guzmán | React, Vite, Material UI, Axios, Recharts |
+| Frontend (1 y 2) | Oscar Tarque Guzmán | React, Vite, Material UI, React Router, Axios, Recharts, jsPDF (reportes PDF), exportación a Excel |
 | QA (Manual + Automatizado) | William Vela Uribe | Jira, Playwright, Postman/Newman, k6 |
 | DevOps | Jhessica Barrios Muni | Docker, GitHub Actions, Render, Neon (PostgreSQL) |
 
@@ -81,7 +81,8 @@ usa `docker compose down`. Los datos de PostgreSQL se conservan en el volumen
 
 ### Sin Docker
 
-Instala Node.js 20 o posterior y ejecuta PostgreSQL localmente. Configura
+Instala Node.js 20.19 o posterior (o 22.12 o posterior; Vite 8 no arranca con
+versiones más antiguas) y ejecuta PostgreSQL localmente. Configura
 `backend/.env` a partir de `.env.example` con la URL de esa base y un `JWT_SECRET`;
 configura `frontend/.env` a partir de su plantilla. Luego, en dos terminales:
 
@@ -101,6 +102,10 @@ npm run dev
 
 El backend escucha en el puerto 8000 y la interfaz de Vite en el 5173. Las
 credenciales de prueba se documentan en [backend/README.md](./backend/README.md).
+
+> **Estado actual del frontend:** casi todas las pantallas usan datos de prueba
+> (mocks) en memoria y la interfaz funciona aunque el backend no esté corriendo.
+> El detalle está en [frontend/README.md](./frontend/README.md).
 
 ## Primeros pasos (setup del repositorio)
 

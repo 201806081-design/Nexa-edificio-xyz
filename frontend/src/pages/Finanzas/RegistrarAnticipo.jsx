@@ -9,9 +9,17 @@ import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { MEDIOS_PAGO, HISTORIAL_ANTICIPOS } from '../../constants/pagosMock';
-import { DEPARTAMENTOS_ACTIVOS, EXPENSAS_MOCK } from '../../constants/expensasMock';
+import { DEPARTAMENTOS_ACTIVOS } from '../../constants/expensasMock';
 import { formatBs } from '../../constants/finanzasMock';
 import { cuentaPrincipal, etiquetaCuenta, codigoCuenta } from '../../constants/cajaBancosMock';
+import { calcularDeudas } from '../../constants/deudasMock';
+import { planActivoDe } from '../../constants/planesCuotasMock';
+
+// Fecha de hoy para el campo de fecha: '2026-11-30'
+const hoyIso = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const fechaBonita = (iso) => {
     if (!iso) return '';
@@ -60,7 +68,7 @@ const REF_CONFIG = {
 export default function RegistrarAnticipo() {
     const navigate = useNavigate();
     const [deptoId, setDeptoId] = useState('');
-    const [fecha, setFecha] = useState('2026-10-19');
+    const [fecha, setFecha] = useState(hoyIso);
     const [monto, setMonto] = useState('');
     const [medio, setMedio] = useState('Transferencia');
     const [referencia, setReferencia] = useState('');
@@ -73,9 +81,14 @@ export default function RegistrarAnticipo() {
             const creditoAnterior = HISTORIAL_ANTICIPOS
                 .filter((a) => a.depto === d.id)
                 .reduce((s, a) => s + (a.credito || 0), 0);
-            const saldoPendiente = EXPENSAS_MOCK
-                .filter((e) => e.depto === d.id && e.estado !== 'Pagada')
-                .reduce((s, e) => s + Math.max(0, (e.total || e.monto || 0) - (e.pagado || 0)), 0);
+            // Deuda de hoy (con mora), igual que en Mora e intereses y Estado de cuenta
+            const deudas = calcularDeudas().filter((x) => x.depto === d.id);
+            const saldoPendiente = deudas.reduce((s, x) => s + x.pendiente, 0);
+            // Un anticipo es dinero adelantado cuando NO se debe nada. Si el depto debe
+            // (o paga un plan de cuotas), ese dinero es un pago de la deuda, no un anticipo.
+            // Las expensas con el agua pendiente no cuentan: el anticipo se les aplica al registrar el agua.
+            const plan = planActivoDe(d.id);
+            const deudaCobrable = deudas.filter((x) => x.cobrable).reduce((s, x) => s + x.pendiente, 0);
             return {
                 id: d.id,
                 etiqueta: `${d.id} — ${d.responsable}`,
@@ -83,6 +96,10 @@ export default function RegistrarAnticipo() {
                 tipo: d.tipo,
                 creditoAnterior,
                 saldoPendiente,
+                tieneVencida: deudas.some((x) => x.vencida),
+                deudaCobrable,
+                planId: plan?.id ?? null,
+                bloqueado: deudaCobrable >= 0.01 || !!plan,
             };
         });
     }, []);
@@ -91,6 +108,7 @@ export default function RegistrarAnticipo() {
     const creditoAnterior = depto ? depto.creditoAnterior : 0;
     const montoNum = Number(monto) || 0;
     const nuevoCredito = creditoAnterior + montoNum;
+    const bloqueado = !!depto?.bloqueado;
     const refCfg = REF_CONFIG[medio] || REF_CONFIG['Transferencia'];
     const responsable = depto ? depto.responsable : '';
 
@@ -127,6 +145,7 @@ export default function RegistrarAnticipo() {
 
     const registrar = () => {
         if (!deptoId) { setError('Seleccione un departamento'); return; }
+        if (bloqueado) { setError('Este departamento tiene deuda: registre un pago o un plan de cuotas.'); return; }
         if (!(montoNum > 0)) { setError('Ingrese un monto valido'); return; }
         const codigo = siguienteCodigo();
         HISTORIAL_ANTICIPOS.unshift({
@@ -166,16 +185,52 @@ export default function RegistrarAnticipo() {
                     <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>Departamento</Typography>
                     <Select fullWidth displayEmpty value={deptoId} onChange={(e) => cambiarDepto(e.target.value)} sx={{ mb: 2 }}>
                         <MenuItem value=""><em>Seleccione un departamento</em></MenuItem>
-                        {deptosDisponibles.map((d) => <MenuItem key={d.id} value={d.id}>{d.etiqueta}</MenuItem>)}
+                        {deptosDisponibles.map((d) => (
+                            <MenuItem key={d.id} value={d.id}>
+                                {d.etiqueta}{d.bloqueado ? (d.planId ? ' · en plan de cuotas' : ` · debe ${formatBs(d.deudaCobrable)}`) : ''}
+                            </MenuItem>
+                        ))}
                     </Select>
 
                     {depto && (
                         <Box sx={{ border: '1px solid #CFDCEA', borderRadius: 2, p: 2, mb: 2 }}>
                             <Typography variant="body2" color="text.secondary">Responsable del departamento</Typography>
                             <Typography variant="body2" sx={{ fontWeight: 700 }}>{responsable || '—'}</Typography>
-                            <Typography variant="body2" sx={{ fontWeight: 700, color: '#2E9D78', mt: 0.5 }}>
-                                Saldo pendiente: {formatBs(depto.saldoPendiente)} — Sin deuda vencida
+                            <Typography variant="body2" sx={{ fontWeight: 700, color: depto.tieneVencida ? '#D9534F' : '#2E9D78', mt: 0.5 }}>
+                                {depto.saldoPendiente > 0
+                                    ? `Deuda pendiente: ${formatBs(depto.saldoPendiente)}${depto.tieneVencida ? ' — con deuda vencida' : ''}`
+                                    : 'Sin deudas pendientes'}
                             </Typography>
+                            {bloqueado && (
+                                <Alert severity="warning" sx={{ mt: 1.5 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                                        {depto.planId ? `Este departamento esta pagando el plan de cuotas ${depto.planId}.` : 'Este departamento tiene deuda pendiente.'}
+                                    </Typography>
+                                    <Typography variant="body2" sx={{ mb: 1 }}>
+                                        Un anticipo solo se registra cuando el departamento no debe nada. El dinero que entregue
+                                        ahora es un pago de su deuda: puede pagarla completa o en parte, o pagarla en cuotas.
+                                    </Typography>
+                                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                                        {depto.planId ? (
+                                            <Button size="small" variant="contained"
+                                                onClick={() => navigate('/finanzas/pagos', { state: { tab: 'cuotas', verPlan: depto.planId } })}>
+                                                Ver plan de cuotas
+                                            </Button>
+                                        ) : (
+                                            <>
+                                                <Button size="small" variant="contained"
+                                                    onClick={() => navigate('/finanzas/pagos/registrar', { state: { deptoPrecargado: depto.id } })}>
+                                                    Registrar pago
+                                                </Button>
+                                                <Button size="small" variant="outlined"
+                                                    onClick={() => navigate('/finanzas/pagos/plan-cuotas', { state: { deptoPrecargado: depto.id } })}>
+                                                    Crear plan de cuotas
+                                                </Button>
+                                            </>
+                                        )}
+                                    </Box>
+                                </Alert>
+                            )}
                             {creditoAnterior > 0 && (
                                 <Typography variant="body2" sx={{ fontWeight: 700, color: 'primary.main', mt: 0.5 }}>
                                     Credito a favor actual: {formatBs(creditoAnterior)}
@@ -334,7 +389,7 @@ export default function RegistrarAnticipo() {
                 <Button variant="outlined" onClick={() => navigate('/finanzas/pagos')} sx={{ width: { xs: '100%', md: 'auto' } }}>
                     Cancelar
                 </Button>
-                <Button variant="contained" onClick={registrar} sx={{ width: { xs: '100%', md: 'auto' } }}>
+                <Button variant="contained" onClick={registrar} disabled={bloqueado} sx={{ width: { xs: '100%', md: 'auto' } }}>
                     Registrar anticipo
                 </Button>
             </Box>

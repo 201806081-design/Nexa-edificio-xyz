@@ -14,13 +14,15 @@ import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import SavingsIcon from '@mui/icons-material/Savings';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../layouts/DashboardLayout';
+import PlanesCuotas from './PlanesCuotas';
 import {
     ESTADOS_PAGO, DEPARTAMENTOS_PAGO, PAGOS_MOCK,
     HISTORIAL_ANTICIPOS, totalPago,
 } from '../../constants/pagosMock';
 import * as ExpMod from '../../constants/expensasMock';
+import { calcularDeudas } from '../../constants/deudasMock';
 import { periodosConMovimientos } from '../../constants/periodos';
 import { textoMora } from '../../constants/moraMock';
 import { formatBs } from '../../constants/finanzasMock';
@@ -95,8 +97,11 @@ const anticipoChipSx = (estado) => {
 
 const tabGroupSx = {
     bgcolor: '#fff',
+    // En el celular las tres pestañas ocupan el ancho disponible sin salirse de la tarjeta
+    width: { xs: '100%', md: 'auto' },
     '& .MuiToggleButton-root': {
-        textTransform: 'none', fontWeight: 600, color: '#1F5F8B', borderColor: '#cdd8e3', px: 3, py: 1,
+        textTransform: 'none', fontWeight: 600, color: '#1F5F8B', borderColor: '#cdd8e3', px: { xs: 1, md: 3 }, py: 1,
+        flex: { xs: 1, md: 'none' }, lineHeight: 1.25,
     },
     '& .MuiToggleButton-root.Mui-selected': {
         bgcolor: '#1F5F8B', color: '#fff', '&:hover': { bgcolor: '#1C4E70' },
@@ -116,7 +121,7 @@ const StatMini = ({ label, value, color = '#1a2733', bg = '#fff', border = '#E2E
     </Box>
 );
 
-const ExpensaCard = ({ periodo, tipo, base, agua, m3Agua, mora, mesesMora, total, pagadoAntes = 0, chipExtra }) => {
+const ExpensaCard = ({ periodo, base, agua, m3Agua, mora, mesesMora, total, pagadoAntes = 0, chipExtra }) => {
     const esVencida = mora > 0;
     return (
         <Paper sx={{ p: 2, mb: 2, bgcolor: '#F8FAFC', borderLeft: `4px solid ${esVencida ? '#D9534F' : '#1F5F8B'}` }}>
@@ -163,7 +168,9 @@ const ExpensaCard = ({ periodo, tipo, base, agua, m3Agua, mora, mesesMora, total
 
 export default function Pagos() {
     const navigate = useNavigate();
-    const [tab, setTab] = useState('expensas');
+    const location = useLocation();
+    // Se puede abrir en una pestaña (ej. al volver de Crear plan de cuotas)
+    const [tab, setTab] = useState(() => location.state?.tab || 'expensas');
 
     // Periodos: mes en curso + meses cerrados (los pagos de hoy deben verse). Fuente unica: periodos.js
     const [tick, setTick] = useState(0);
@@ -188,7 +195,12 @@ export default function Pagos() {
     const [menuAnchor, setMenuAnchor] = useState(null);
     const [pagoSel, setPagoSel] = useState(null);
     const [detalleAbierto, setDetalleAbierto] = useState(false);
-    const [snack, setSnack] = useState({ open: false, msg: '', sev: 'success' });
+    // Lo que cada depto debe hoy, con mora (mismo calculo que Mora e intereses)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const deudaHoy = useMemo(() => calcularDeudas().reduce((m, d) => ({ ...m, [d.depto]: Math.round(((m[d.depto] || 0) + d.pendiente) * 100) / 100 }), {}), [tick, tab]);
+    const [snack, setSnack] = useState(() => (location.state?.snack
+        ? { open: true, msg: location.state.snack.msg, sev: location.state.snack.sev || 'success' }
+        : { open: false, msg: '', sev: 'success' }));
 
     const [anticipoSel, setAnticipoSel] = useState(null);
     const [anticipoAbierto, setAnticipoAbierto] = useState(false);
@@ -276,12 +288,20 @@ export default function Pagos() {
                         Registrar anticipo
                     </Button>
                 )}
+                {tab === 'cuotas' && (
+                    <Button variant="contained" startIcon={<AddIcon />}
+                        onClick={() => navigate('/finanzas/pagos/plan-cuotas')}
+                        sx={{ width: { xs: '100%', md: 'auto' } }}>
+                        Crear plan de cuotas
+                    </Button>
+                )}
             </Box>
 
             <Paper sx={{ p: 1.5, borderRadius: 2, mb: 2 }}>
                 <ToggleButtonGroup exclusive value={tab} onChange={(e, v) => v && setTab(v)} sx={tabGroupSx}>
                     <ToggleButton value="expensas">Pagos de expensas</ToggleButton>
                     <ToggleButton value="anticipados">Pagos anticipados</ToggleButton>
+                    <ToggleButton value="cuotas">Planes de cuotas</ToggleButton>
                 </ToggleButtonGroup>
             </Paper>
 
@@ -344,7 +364,8 @@ export default function Pagos() {
                                         <TableCell><strong>Responsable</strong></TableCell>
                                         <TableCell><strong>Periodo aplicado</strong></TableCell>
                                         <TableCell><strong>Monto</strong></TableCell>
-                                        <TableCell><strong>Saldo posterior</strong></TableCell>
+                                        <TableCell><strong>Saldo al pagar</strong></TableCell>
+                                        <TableCell><strong>Deuda hoy</strong></TableCell>
                                         <TableCell><strong>Estado</strong></TableCell>
                                         <TableCell align="center"><strong></strong></TableCell>
                                     </TableRow>
@@ -352,7 +373,7 @@ export default function Pagos() {
                                 <TableBody>
                                     {pagosVisibles.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={9} align="center" sx={{ color: 'text.secondary', py: 3 }}>
+                                            <TableCell colSpan={10} align="center" sx={{ color: 'text.secondary', py: 3 }}>
                                                 No hay pagos registrados para {periodo}.
                                             </TableCell>
                                         </TableRow>
@@ -380,6 +401,9 @@ export default function Pagos() {
                                                     )}
                                                 </TableCell>
                                                 <TableCell sx={{ fontWeight: 600, color: p.saldoPosterior > 0 ? '#D9534F' : '#2E9D78' }}>{formatBs(p.saldoPosterior)}</TableCell>
+                                                <TableCell sx={{ fontWeight: 600, color: (deudaHoy[p.depto] || 0) > 0 ? '#D9534F' : '#2E9D78', whiteSpace: 'nowrap' }}>
+                                                    {(deudaHoy[p.depto] || 0) > 0 ? formatBs(deudaHoy[p.depto]) : 'Al dia'}
+                                                </TableCell>
                                                 <TableCell><Chip label={p.estado} size="small" sx={estadoChipSx(p.estado)} /></TableCell>
                                                 <TableCell align="center">
                                                     <IconButton size="small" onClick={(e) => abrirMenu(e, p)}>
@@ -408,8 +432,9 @@ export default function Pagos() {
                             <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.75 }}>¿Que significa cada columna?</Typography>
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                                 <strong>Monto</strong>: cuanto pago el depto en ese registro &nbsp;·&nbsp;
-                                <strong>Saldo posterior</strong>: cuanto le queda debiendo al edificio despues del pago &nbsp;·&nbsp;
-                                <strong>Completo</strong>: quedo al dia (saldo posterior Bs 0) &nbsp;·&nbsp;
+                                <strong>Saldo al pagar</strong>: lo que quedo debiendo ese dia, despues del pago &nbsp;·&nbsp;
+                                <strong>Deuda hoy</strong>: lo que el depto debe hoy, con la mora que se sumo despues (igual que en Mora e intereses) &nbsp;·&nbsp;
+                                <strong>Completo</strong>: quedo al dia (saldo al pagar Bs 0) &nbsp;·&nbsp;
                                 <strong>Parcial</strong>: aun queda saldo pendiente.
                             </Typography>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1, flexWrap: 'wrap' }}>
@@ -607,9 +632,12 @@ export default function Pagos() {
                                     )}
                                 </Box>
                                 <Box sx={{ p: 2, bgcolor: pagoSel.saldoPosterior > 0 ? '#FDE7E6' : '#E4F4EE', borderRadius: 2, textAlign: 'center' }}>
-                                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Saldo posterior</Typography>
+                                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Saldo al pagar ({pagoSel.fecha})</Typography>
                                     <Typography variant="h3" sx={{ fontWeight: 700, color: pagoSel.saldoPosterior > 0 ? '#D9534F' : '#2E9D78' }}>
                                         {formatBs(pagoSel.saldoPosterior)}
+                                    </Typography>
+                                    <Typography variant="caption" sx={{ display: 'block', mt: 0.5, fontWeight: 600, color: (deudaHoy[pagoSel.depto] || 0) > 0 ? '#D9534F' : '#2E9D78' }}>
+                                        Deuda hoy: {(deudaHoy[pagoSel.depto] || 0) > 0 ? `${formatBs(deudaHoy[pagoSel.depto])} con mora` : 'al dia'}
                                     </Typography>
                                 </Box>
                             </Box>
@@ -724,6 +752,14 @@ export default function Pagos() {
                     <Button onClick={cerrarAnticipo}>Cerrar</Button>
                 </DialogActions>
             </Dialog>
+
+            {tab === 'cuotas' && (
+                <PlanesCuotas
+                    planInicial={location.state?.verPlan ?? null}
+                    onCrear={() => navigate('/finanzas/pagos/plan-cuotas')}
+                    onAviso={({ msg, sev }) => setSnack({ open: true, msg, sev })}
+                />
+            )}
 
             <Snackbar open={snack.open} autoHideDuration={3500} onClose={() => setSnack({ ...snack, open: false })}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
