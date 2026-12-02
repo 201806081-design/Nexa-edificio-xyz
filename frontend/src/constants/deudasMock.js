@@ -33,7 +33,8 @@
 //    - Lo pagado en cuotas se muestra como "Cuotas del plan" hasta que el administrador
 //      lo transfiere a "Pagos y anticipos" (e.cuotasTransferidas).
 //    - Si el plan tenia multa por incumplimiento (e.plan.multa), al cancelarse la multa
-//      se suma a la deuda y genera mora desde ese dia (e.multas guarda las ya aplicadas).
+//      se suma a la DEUDA TOTAL. No genera intereses: la mora se sigue calculando solo
+//      sobre la deuda de la expensa (e.multas guarda las ya aplicadas).
 //  Moroso = depto con al menos una expensa VENCIDA (meses > 0) y con saldo.
 //  La fecha de referencia es la del sistema (new Date()), salvo que se pase otra.
 // ============================================================
@@ -207,22 +208,17 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
         ? { interes: 0, tramos: [] }
         : calcularMora(e, original, fechasMora, config);
 
-    // Multas por incumplir un plan de cuotas: se suman a la deuda y generan mora desde ese dia
+    // Multas por incumplir un plan de cuotas: se suman a la deuda total (no generan intereses)
     const multasLista = (e.multas || [])
         .map((m) => ({ monto: Number(m.monto) || 0, fecha: fechaDeTexto(m.fecha), planId: m.planId }))
         .filter((m) => m.monto > 0 && m.fecha);
     if (planVencido && Number(e.plan.multa) > 0) multasLista.push({ monto: Number(e.plan.multa), fecha: limitePlan, planId: e.plan.id });
     const multa = round2(multasLista.reduce((s, m) => s + m.monto, 0));
-    // Con monto fijo la mora ya se cobra por mes vencido de la expensa: la multa no suma otro recargo fijo
-    const interesMulta = pagada || esMontoFijo(config) ? 0 : round2(multasLista.reduce((s, m) => {
-        const meses = fechasMora.filter((f) => f > finDia(m.fecha)).length;
-        return s + (montoConMora(m.monto, meses, config) - m.monto);
-    }, 0));
     // Meses con mora = meses en los que todavia se debia algo
     const meses = tramos.filter((t) => t.base > 0.005).length;
-    const deudaActual = pagada ? original : round2(original + multa + moraGenerada + interesMulta);
+    const deudaActual = pagada ? original : round2(original + moraGenerada + multa);
     const pendiente = pagada ? 0 : Math.max(0, round2(deudaActual - pagado));
-    const interes = pagada ? Math.max(0, round2(pagado - original)) : round2(moraGenerada + interesMulta);
+    const interes = pagada ? Math.max(0, round2(pagado - original)) : moraGenerada;
 
     let estado = 'Pendiente';
     if (pagada || (pendiente < 0.01 && original > 0)) estado = 'Pagado';

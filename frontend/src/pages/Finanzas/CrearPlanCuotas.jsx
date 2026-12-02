@@ -191,7 +191,7 @@ export default function CrearPlanCuotas() {
                             <Box>
                                 <Typography variant="body2" sx={{ fontWeight: 700 }}>Multa si incumple</Typography>
                                 <Typography variant="caption" color="text.secondary">
-                                    Si una cuota no se paga hasta su fecha, el plan se cancela y se suma esta multa a la deuda (tambien genera mora).
+                                    Si una cuota no se paga hasta su fecha, el plan se cancela y se suma esta multa a la deuda total (la multa no genera intereses).
                                 </Typography>
                             </Box>
                             <Switch checked={multaActiva} onChange={(e) => setMultaActiva(e.target.checked)}
