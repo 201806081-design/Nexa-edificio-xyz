@@ -129,17 +129,19 @@ function computeMovimientos(deptoId, periodoFiltro) {
     //   - las cuotas pagadas pasan a Pagos y anticipos como pagos de la deuda
     //   - la multa por incumplimiento (si el plan la tenia) se suma a la deuda
     const internos = [];
-    PLANES_CUOTAS.filter((p) => p.depto === deptoId && estadoDe(p) === 'Cancelado').forEach((p) => {
+    PLANES_CUOTAS.filter((p) => p.depto === deptoId && ['Cancelado', 'Anulado'].includes(estadoDe(p))).forEach((p) => {
         const r = resumenPlan(p);
-        const vence = fechaDeTexto(r.limite);
-        const fecha = vence ? fechaTexto(new Date(vence.getFullYear(), vence.getMonth(), vence.getDate() + 1)) : r.limite;
-        if (r.pagadoTotal > 0) {
+        // Transferencia de cuotas a Pagos y anticipos: la registra el administrador (quien, cuando, por que)
+        if (p.traspaso) {
             internos.push({
-                tipo: 'Plan', concepto: 'Traspaso de cuotas', id: p.id, fecha,
-                periodoAsociado: `Cuotas de ${p.id} pasan a Pagos y anticipos`, medio: 'Interno',
-                monto: r.pagadoTotal, estado: 'Traspaso',
+                tipo: 'Plan', concepto: 'Traspaso de cuotas', id: p.id, fecha: p.traspaso.fecha,
+                periodoAsociado: `${p.traspaso.motivo} · por ${p.traspaso.por}`, medio: 'Interno',
+                monto: p.traspaso.monto, estado: 'Traspaso',
             });
         }
+        if (r.estado !== 'Cancelado') return;
+        const vence = fechaDeTexto(r.limite);
+        const fecha = vence ? fechaTexto(new Date(vence.getFullYear(), vence.getMonth(), vence.getDate() + 1)) : r.limite;
         if (p.multa > 0) {
             internos.push({
                 tipo: 'Plan', concepto: 'Multa por incumplir', esMulta: true, id: p.id, fecha,

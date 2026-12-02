@@ -136,7 +136,7 @@ function DetallePlan({ p, onVer }) {
                 );
             })}
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-                Si una cuota no se paga hasta su fecha, el plan se cancela y la mora sigue desde donde estaba.
+                Si una cuota no se paga hasta su fecha, el plan se cancela y los intereses vuelven a correr.
             </Typography>
         </Box>
     );
@@ -375,7 +375,8 @@ export default function Mora() {
                                                     sx={{ height: 22, fontSize: '0.7rem', fontWeight: 600, bgcolor: '#FBEAE9', color: '#B23B37' }} />
                                                 <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', fontSize: '0.68rem' }}>
                                                     {f.planTerminado.motivo === 'anulado' ? `Anulado el ${f.planTerminado.hasta}` : `Cuota sin pagar al ${f.planTerminado.hasta}`}
-                                                    {f.planTerminado.congelado ? ' · la mora sigue desde donde estaba' : ''}
+                                                    {' · los intereses volvieron a correr'}
+                                                    {f.pagadoCuotas > 0 ? ' · cuotas por transferir' : ''}
                                                 </Typography>
                                             </Box>
                                         )}

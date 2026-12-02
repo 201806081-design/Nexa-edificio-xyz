@@ -8,9 +8,10 @@ import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import { MEDIOS_PAGO } from '../../constants/pagosMock';
+import { useAuth } from '../../hooks/useAuth';
 import { formatBs } from '../../constants/finanzasMock';
 import {
-    PLANES_CUOTAS, TEXTO_MODO_INTERES, MODOS_INTERES, resumenPlan, pagarCuota, anularPlan,
+    PLANES_CUOTAS, TEXTO_MODO_INTERES, MODOS_INTERES, resumenPlan, pagarCuota, anularPlan, transferirCuotas,
 } from '../../constants/planesCuotasMock';
 
 const COLORES_ESTADO = {
@@ -38,6 +39,15 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
     const [pagarId, setPagarId] = useState(null);
     const [anularId, setAnularId] = useState(null);
     const [pago, setPago] = useState({ medio: 'Transferencia', referencia: '', pagadoPor: '' });
+    // Transferencia de cuotas de un plan cancelado a "Pagos y anticipos" (la hace el administrador)
+    const { user } = useAuth();
+    const motivoSugerido = (id) => {
+        const p = PLANES_CUOTAS.find((x) => x.id === id);
+        const r = p ? resumenPlan(p) : null;
+        return r?.incumplida ? `Plan incumplido: la cuota ${r.incumplida.numero} vencia el ${r.limite} y no se pago` : '';
+    };
+    const [motivoTraspaso, setMotivoTraspaso] = useState(() => motivoSugerido(planInicial));
+    const [errorTraspaso, setErrorTraspaso] = useState('');
     const [error, setError] = useState('');
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -76,11 +86,28 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
     };
 
     const confirmarAnulacion = () => {
-        const plan = anularPlan(anularId);
+        const plan = anularPlan(anularId, { por: user?.nombre });
         setAnularId(null);
         setVerId(null);
         setTick((t) => t + 1);
-        if (plan) onAviso?.({ msg: `Plan ${plan.id} anulado. La deuda que falta vuelve a ser normal y la mora sigue desde donde estaba.`, sev: 'info' });
+        if (plan) onAviso?.({ msg: `Plan ${plan.id} anulado. La deuda que falta vuelve a ser normal y los intereses vuelven a correr.`, sev: 'info' });
+    };
+
+    const abrirDetalle = (id) => {
+        setMotivoTraspaso(motivoSugerido(id));
+        setErrorTraspaso('');
+        setVerId(id);
+    };
+
+    const confirmarTraspaso = () => {
+        try {
+            const plan = transferirCuotas(verId, { por: user?.nombre, motivo: motivoTraspaso });
+            setTick((t) => t + 1);
+            setErrorTraspaso('');
+            onAviso?.({ msg: `Cuotas del plan ${plan.id} (${formatBs(plan.traspaso.monto)}) transferidas a Pagos y anticipos.`, sev: 'success' });
+        } catch (e) {
+            setErrorTraspaso(e.message);
+        }
     };
 
     return (
@@ -154,9 +181,16 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                     <TableCell align="right" sx={{ fontWeight: 700, color: f.estado === 'Activo' ? '#1F5F8B' : 'text.secondary' }}>
                                         {formatBs(f.estado === 'Activo' && f.proxima ? f.proxima.aPagar : (f.plan.cuotas[0]?.monto ?? 0))}
                                     </TableCell>
-                                    <TableCell><ChipEstado estado={f.estadoVisible} /></TableCell>
+                                    <TableCell>
+                                        <ChipEstado estado={f.estadoVisible} />
+                                        {f.estado === 'Cancelado' && f.pagadoTotal > 0 && (
+                                            <Typography variant="caption" sx={{ display: 'block', mt: 0.25, fontWeight: 600, color: f.traspaso ? '#2E9D78' : '#B6802A' }}>
+                                                {f.traspaso ? 'Cuotas transferidas' : 'Cuotas por transferir'}
+                                            </Typography>
+                                        )}
+                                    </TableCell>
                                     <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
-                                        <Button size="small" onClick={() => setVerId(f.plan.id)}>Ver</Button>
+                                        <Button size="small" onClick={() => abrirDetalle(f.plan.id)}>Ver</Button>
                                         {f.estado === 'Activo' && (
                                             <Button size="small" variant="contained" onClick={() => abrirPago(f)} sx={{ ml: 0.5 }}>Pagar cuota</Button>
                                         )}
@@ -221,22 +255,49 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                             <Divider sx={{ my: 1.5 }} />
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
                                 <Typography variant="body2">Pagado: <strong style={{ color: '#2E9D78' }}>{formatBs(ver.pagadoTotal)}</strong></Typography>
-                                <Typography variant="body2">Saldo: <strong style={{ color: '#D9534F' }}>{formatBs(ver.saldo)}</strong></Typography>
+                                {ver.estado === 'Cancelado' || ver.estado === 'Anulado'
+                                    ? <Typography variant="body2" color="text.secondary">Lo que falta ahora es deuda normal (ver Mora e intereses)</Typography>
+                                    : <Typography variant="body2">Saldo: <strong style={{ color: '#D9534F' }}>{formatBs(ver.saldo)}</strong></Typography>}
                             </Box>
                             {ver.estado === 'Cancelado' && (
                                 <Alert severity="error" sx={{ mt: 1.5 }}>
                                     <Typography variant="body2" sx={{ fontWeight: 700 }}>Plan incumplido: cancelado automaticamente</Typography>
                                     <Typography variant="body2">
                                         La cuota {ver.incumplida?.numero} vencia el {ver.limite} y no se pago. Lo que falta volvio a ser deuda normal
-                                        (se cobra en Registrar pago). Las cuotas ya pagadas ({formatBs(ver.pagadoTotal)}) pasan a Pagos y anticipos
-                                        como pagos de esa deuda.
+                                        (se cobra en Registrar pago) y los intereses volvieron a correr
+                                        {ver.plan.modoInteres === MODOS_INTERES.CONGELADO ? ': se recalculan completos, tambien los meses que estuvieron congelados.' : '.'}
                                         {ver.plan.multa > 0 ? ` Se sumo la multa de ${formatBs(ver.plan.multa)} a la deuda.` : ''}
                                         {' '}No puede sacar otro plan hasta pagar su deuda.
-                                        {ver.plan.modoInteres === MODOS_INTERES.CONGELADO
-                                            ? ' La mora sigue desde donde estaba: el tiempo del plan no genero interes.'
-                                            : ' La mora siguio corriendo como siempre.'}
                                     </Typography>
                                 </Alert>
+                            )}
+                            {(ver.estado === 'Cancelado' || ver.estado === 'Anulado') && ver.pagadoTotal > 0 && (
+                                ver.traspaso ? (
+                                    <Box sx={{ mt: 1.5, p: 1.5, borderRadius: 2, bgcolor: '#E4F4EE', border: '1px solid #CDEBDD' }}>
+                                        <Typography variant="body2" sx={{ fontWeight: 700, color: '#2E7D5B' }}>
+                                            Cuotas transferidas a Pagos y anticipos · {formatBs(ver.traspaso.monto)}
+                                        </Typography>
+                                        <Typography variant="body2" color="text.secondary">
+                                            El {ver.traspaso.fecha} por {ver.traspaso.por}. Motivo: {ver.traspaso.motivo}.
+                                        </Typography>
+                                    </Box>
+                                ) : (
+                                    <Box sx={{ mt: 1.5, p: 1.5, borderRadius: 2, bgcolor: '#FDF0D5', border: '1px solid #F3DDB0' }}>
+                                        <Typography variant="body2" sx={{ fontWeight: 700, color: '#8A5A00' }}>
+                                            Cuotas pagadas por transferir: {formatBs(ver.pagadoTotal)}
+                                        </Typography>
+                                        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                                            Siguen descontando la deuda. Al transferirlas pasan a la columna "Pagos y anticipos" de Mora e intereses
+                                            y queda registrado quien lo hizo, cuando y por que.
+                                        </Typography>
+                                        <TextField fullWidth size="small" label="Motivo" value={motivoTraspaso}
+                                            onChange={(e) => { setMotivoTraspaso(e.target.value); setErrorTraspaso(''); }} sx={{ mb: 1, bgcolor: '#fff' }} />
+                                        {errorTraspaso && <Alert severity="error" sx={{ mb: 1 }}>{errorTraspaso}</Alert>}
+                                        <Button variant="contained" color="warning" onClick={confirmarTraspaso}>
+                                            Transferir a pagos y anticipos
+                                        </Button>
+                                    </Box>
+                                )
                             )}
                             {ver.plan.modoInteres === MODOS_INTERES.CONTINUA && ver.estado === 'Activo' && (
                                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
@@ -306,8 +367,9 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                 <DialogTitle sx={{ fontWeight: 700 }}>Anular plan {anularId}</DialogTitle>
                 <DialogContent dividers>
                     <Typography variant="body2">
-                        Las cuotas ya pagadas se mantienen. La deuda que falta vuelve a cobrarse de forma normal
-                        y la mora sigue desde donde estaba, con la regla de Configurar mora.
+                        No se cobra multa. La deuda que falta vuelve a cobrarse de forma normal y los intereses vuelven
+                        a correr (se recalculan completos con la regla de Configurar mora). Las cuotas ya pagadas pasan a
+                        Pagos y anticipos.
                     </Typography>
                 </DialogContent>
                 <DialogActions>
