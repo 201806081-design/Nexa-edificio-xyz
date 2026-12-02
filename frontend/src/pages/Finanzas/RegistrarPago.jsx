@@ -1,14 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
     Box, Typography, Paper, Button, Select, MenuItem, TextField, Alert, Chip,
-    Table, TableHead, TableBody, TableRow, TableCell, Checkbox, FormControlLabel, IconButton, Tooltip,
+    Table, TableHead, TableBody, TableRow, TableCell, Checkbox, FormControlLabel,
 } from '@mui/material';
 import SavingsIcon from '@mui/icons-material/Savings';
-import QrCode2Icon from '@mui/icons-material/QrCode2';
-import ShareIcon from '@mui/icons-material/Share';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
+import QrPago from '../../components/QrPago';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import {
     MEDIOS_PAGO, PAGOS_MOCK, HISTORIAL_ANTICIPOS,
@@ -475,47 +472,19 @@ export default function RegistrarPago() {
                             {/* Bloque QR mock cuando medio === 'QR' */}
                             {medio === 'QR' && (
                                 <Box sx={{ mt: 2, bgcolor: '#F8FAFC', border: '1px solid #CFDCEA', borderRadius: 2, p: 2 }}>
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, flexWrap: 'wrap' }}>
-                                        <QrCode2Icon sx={{ color: 'primary.main' }} />
-                                        <Typography variant="body2" sx={{ fontWeight: 700, flex: 1 }}>
-                                            QR para el residente
-                                        </Typography>
-                                        <Tooltip title="Regenerar referencia">
-                                            <IconButton size="small" onClick={regenerarQR}>
-                                                <RefreshIcon fontSize="small" />
-                                            </IconButton>
-                                        </Tooltip>
-                                    </Box>
                                     {!depto ? (
                                         <Alert severity="info" sx={{ bgcolor: '#E4EEF5', color: 'text.primary' }}>
                                             Seleccione un departamento para generar el QR.
                                         </Alert>
                                     ) : (
-                                        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-                                            <Box sx={{ bgcolor: '#fff', p: 1.5, borderRadius: 2, border: '1px solid #E4E7EB' }}>
-                                                <QRCodeSVG value={datosQR || 'EDIFICIO-XYZ'} size={200} level="M" />
-                                            </Box>
-                                            <Box sx={{ flex: 1, minWidth: 180 }}>
-                                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                                    Referencia
-                                                </Typography>
-                                                <Typography variant="body2" sx={{ fontWeight: 700, mb: 1 }}>{referencia}</Typography>
-                                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                                    Banco destino
-                                                </Typography>
-                                                <Typography variant="body2" sx={{ fontWeight: 700, mb: 1.5 }} color={cuentaBanco ? 'text.primary' : 'error.main'}>
-                                                    {cuentaBanco ? etiquetaCuenta(cuentaBanco) : 'Sin cuenta bancaria registrada'}
-                                                </Typography>
-                                                <Button fullWidth variant="contained" startIcon={<ShareIcon />}
-                                                    onClick={compartirPorComunicados}
-                                                    sx={{ textTransform: 'none' }}>
-                                                    Compartir con el residente
-                                                </Button>
-                                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5, fontStyle: 'italic' }}>
-                                                    Abre Comunicados con el QR listo para enviar.
-                                                </Typography>
-                                            </Box>
-                                        </Box>
+                                        <QrPago
+                                            monto={efectivoNum > 0 ? efectivoNum : saldoPendiente}
+                                            concepto={`Expensas · Depto. ${depto.id}`}
+                                            referencia={referencia}
+                                            banco={cuentaBanco ? etiquetaCuenta(cuentaBanco) : ''}
+                                            onRegenerar={regenerarQR}
+                                            onCompartir={compartirPorComunicados}
+                                        />
                                     )}
                                     <Alert severity="info" icon={false} sx={{ bgcolor: '#E4EEF5', color: 'text.primary', mt: 1.5, fontSize: 12 }}>
                                         <Typography variant="caption">

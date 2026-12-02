@@ -1,6 +1,7 @@
 import { Box, Typography, Toolbar } from '@mui/material';
 import Sidebar from '../components/Sidebar';
 import NotificacionesCampanita from '../components/NotificacionesCampanita';
+import FechaDemo from '../components/FechaDemo';
 
 function fechaHoy() {
   const opciones = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
@@ -19,6 +20,7 @@ export default function DashboardLayout({ children }) {
 
         {/* Fecha + campanita: alineadas al mismo margen (px: 4) que el contenido */}
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, px: 4, pt: 2, pb: 0 }}>
+          <FechaDemo />
           <NotificacionesCampanita />
           <Typography variant="body2" color="text.secondary">{fechaHoy()}</Typography>
         </Box>
