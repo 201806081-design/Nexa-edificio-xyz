@@ -196,6 +196,12 @@ export default function Pagos() {
     const [menuAnchor, setMenuAnchor] = useState(null);
     const [pagoSel, setPagoSel] = useState(null);
     const [detalleAbierto, setDetalleAbierto] = useState(false);
+    // Plan a abrir al pasar a la pestaña de cuotas (desde el historial de anticipos)
+    const [planAbrir, setPlanAbrir] = useState(null);
+    // Traspasos de cuotas de planes cancelados o anulados (se listan en el historial de anticipos)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const traspasos = useMemo(() => PLANES_CUOTAS.filter((pl) => pl.traspaso)
+        .sort((a, b) => b.traspaso.fecha.split('/').reverse().join('').localeCompare(a.traspaso.fecha.split('/').reverse().join(''))), [tick, tab]);
     // Estado de hoy de cada plan de cuotas (para los pagos que son cuotas)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const planDe = useMemo(() => Object.fromEntries(PLANES_CUOTAS.map((pl) => [pl.id, resumenPlan(pl)])), [tick, tab]);
@@ -490,7 +496,7 @@ export default function Pagos() {
                     <Paper sx={{ p: 3, borderRadius: 2 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>Historial de anticipos</Typography>
                         <Box sx={{ overflowX: 'auto' }}>
-                            <Table size="small" sx={{ minWidth: 880 }}>
+                            <Table size="small" sx={{ minWidth: 880, '& td': { whiteSpace: 'nowrap' } }}>
                                 <TableHead>
                                     <TableRow sx={{ bgcolor: '#F1F5FA' }}>
                                         <TableCell><strong>N.º</strong></TableCell>
@@ -505,6 +511,31 @@ export default function Pagos() {
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
+                                    {traspasos.map((t) => (
+                                        <TableRow key={`tr-${t.id}`} sx={{ bgcolor: '#F5F8FC' }}>
+                                            <TableCell sx={{ color: 'primary.main', fontWeight: 600 }}>{t.id}</TableCell>
+                                            <TableCell>{t.traspaso.fecha}</TableCell>
+                                            <TableCell>{t.depto}</TableCell>
+                                            <TableCell sx={{ whiteSpace: 'normal !important', maxWidth: 260 }}>
+                                                {t.responsable}
+                                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                                    Por {t.traspaso.por} · {t.traspaso.motivo}
+                                                </Typography>
+                                            </TableCell>
+                                            <TableCell sx={{ color: '#5B6B7A', fontWeight: 600 }}>
+                                                {formatBs(t.traspaso.monto)}
+                                                <Typography variant="caption" sx={{ display: 'block', fontWeight: 400 }}>Interno (cuotas pagadas)</Typography>
+                                            </TableCell>
+                                            <TableCell>{formatBs(t.traspaso.monto)}</TableCell>
+                                            <TableCell sx={{ color: '#64748B', fontWeight: 600 }}>{formatBs(0)}</TableCell>
+                                            <TableCell><Chip label="Traspaso de cuotas" size="small" sx={{ bgcolor: '#EEF1F4', color: '#5B6B7A', fontWeight: 600 }} /></TableCell>
+                                            <TableCell align="center">
+                                                <IconButton size="small" onClick={() => { setPlanAbrir(t.id); setTab('cuotas'); }}>
+                                                    <VisibilityOutlinedIcon fontSize="small" sx={{ color: '#1F5F8B' }} />
+                                                </IconButton>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
                                     {HISTORIAL_ANTICIPOS.map((a) => (
                                         <TableRow key={a.id}>
                                             <TableCell sx={{ color: 'primary.main', fontWeight: 600 }}>{a.id}</TableCell>
@@ -541,9 +572,15 @@ export default function Pagos() {
                                 <Chip label="Parcial" size="small" sx={anticipoChipSx('Parcial')} />
                                 <Typography variant="caption" color="text.secondary">parte se aplico a expensas; queda saldo a favor.</Typography>
                             </Box>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5, flexWrap: 'wrap' }}>
                                 <Chip label="Aplicado" size="small" sx={anticipoChipSx('Aplicado')} />
                                 <Typography variant="caption" color="text.secondary">totalmente consumido en expensas, sin saldo a favor.</Typography>
+                            </Box>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                <Chip label="Traspaso de cuotas" size="small" sx={{ bgcolor: '#EEF1F4', color: '#5B6B7A', fontWeight: 600 }} />
+                                <Typography variant="caption" color="text.secondary">
+                                    cuotas de un plan cancelado que el administrador paso a Pagos y anticipos (no es dinero nuevo: ya descontaba la deuda).
+                                </Typography>
                             </Box>
                         </Box>
 
@@ -777,7 +814,7 @@ export default function Pagos() {
 
             {tab === 'cuotas' && (
                 <PlanesCuotas
-                    planInicial={location.state?.verPlan ?? null}
+                    planInicial={planAbrir ?? location.state?.verPlan ?? null}
                     onCrear={() => navigate('/finanzas/pagos/plan-cuotas')}
                     onAviso={({ msg, sev }) => setSnack({ open: true, msg, sev })}
                 />

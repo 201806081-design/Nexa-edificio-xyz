@@ -9,6 +9,15 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import { MEDIOS_PAGO } from '../../constants/pagosMock';
 import { useAuth } from '../../hooks/useAuth';
+import QrPago from '../../components/QrPago';
+import { cuentaPrincipal, etiquetaCuenta } from '../../constants/cajaBancosMock';
+
+// Referencia QR de prueba: QR-AAMMDD-NNNNN
+const generarRefQR = () => {
+    const d = new Date();
+    const stamp = `${String(d.getFullYear()).slice(-2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    return `QR-${stamp}-${String(Math.floor(Math.random() * 100000)).padStart(5, '0')}`;
+};
 import { formatBs } from '../../constants/finanzasMock';
 import {
     PLANES_CUOTAS, TEXTO_MODO_INTERES, MODOS_INTERES, resumenPlan, pagarCuota, anularPlan, transferirCuotas,
@@ -142,7 +151,7 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                 <TableCell><strong>Interes</strong></TableCell>
                                 <TableCell><strong>Proxima cuota</strong></TableCell>
                                 <TableCell align="right"><strong>Total pagado</strong></TableCell>
-                                <TableCell align="right"><strong>Monto de la cuota</strong></TableCell>
+                                <TableCell align="right"><strong>Monto a pagar</strong></TableCell>
                                 <TableCell><strong>Estado</strong></TableCell>
                                 <TableCell align="center"><strong>Accion</strong></TableCell>
                             </TableRow>
@@ -333,7 +342,7 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                 <Typography variant="body2" sx={{ fontWeight: 600 }}>{aPagar.proxima.vence}</Typography>
                             </Box>
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
-                                <Typography variant="body2" color="text.secondary">Monto de la cuota</Typography>
+                                <Typography variant="body2" color="text.secondary">Monto a pagar</Typography>
                                 <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatBs(aPagar.proxima.monto)}</Typography>
                             </Box>
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.5, borderTop: '1px dashed #CFDCEA', mt: 0.5, pt: 1, mb: 2 }}>
@@ -342,7 +351,8 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                             </Box>
 
                             <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>Medio de pago</Typography>
-                            <Select fullWidth value={pago.medio} onChange={(e) => setPago((p) => ({ ...p, medio: e.target.value }))} sx={{ mb: 2 }}>
+                            <Select fullWidth value={pago.medio} sx={{ mb: 2 }}
+                                onChange={(e) => setPago((p) => ({ ...p, medio: e.target.value, referencia: e.target.value === 'QR' ? generarRefQR() : '' }))}>
                                 {MEDIOS_PAGO.map((m) => <MenuItem key={m} value={m}>{m}</MenuItem>)}
                             </Select>
                             <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
@@ -350,6 +360,17 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                             </Typography>
                             <TextField fullWidth value={pago.referencia} onChange={(e) => setPago((p) => ({ ...p, referencia: e.target.value }))}
                                 placeholder={pago.medio === 'Efectivo' ? 'REC-00000' : '1234567890'} sx={{ mb: 2 }} />
+                            {pago.medio === 'QR' && (
+                                <Box sx={{ mb: 2 }}>
+                                    <QrPago
+                                        monto={aPagar.proxima.aPagar}
+                                        concepto={`Cuota ${aPagar.proxima.numero} de ${aPagar.plan.nCuotas} · Plan ${aPagar.plan.id} · Depto. ${aPagar.plan.depto}`}
+                                        referencia={pago.referencia}
+                                        banco={cuentaPrincipal() ? etiquetaCuenta(cuentaPrincipal()) : ''}
+                                        onRegenerar={() => setPago((p) => ({ ...p, referencia: generarRefQR() }))}
+                                    />
+                                </Box>
+                            )}
                             <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>Pagado por</Typography>
                             <TextField fullWidth value={pago.pagadoPor} onChange={(e) => setPago((p) => ({ ...p, pagadoPor: e.target.value }))} />
                             {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
