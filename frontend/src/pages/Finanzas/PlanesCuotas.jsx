@@ -179,11 +179,12 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                             <IconButton onClick={() => setVerId(null)}><CloseIcon /></IconButton>
                         </DialogTitle>
                         <DialogContent dividers>
-                            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' }, gap: 2, mb: 2 }}>
+                            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(5, 1fr)' }, gap: 2, mb: 2 }}>
                                 <Dato etiqueta="Creado" valor={ver.plan.fechaCreacion} />
                                 <Dato etiqueta="Deuda en plan" valor={formatBs(ver.plan.montoInicial)} />
                                 <Dato etiqueta="Periodos" valor={ver.plan.periodos.join(', ')} />
                                 <Dato etiqueta="Interes" valor={TEXTO_MODO_INTERES[ver.plan.modoInteres]} />
+                                <Dato etiqueta="Multa si incumple" valor={ver.plan.multa > 0 ? formatBs(ver.plan.multa) : 'Sin multa'} />
                             </Box>
                             {ver.plan.observacion && (
                                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>Observacion: {ver.plan.observacion}</Typography>
@@ -224,11 +225,13 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                             </Box>
                             {ver.estado === 'Cancelado' && (
                                 <Alert severity="error" sx={{ mt: 1.5 }}>
-                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>Plan cancelado automaticamente</Typography>
+                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>Plan incumplido: cancelado automaticamente</Typography>
                                     <Typography variant="body2">
                                         La cuota {ver.incumplida?.numero} vencia el {ver.limite} y no se pago. Lo que falta volvio a ser deuda normal
-                                        (se cobra en Registrar pago o con un plan nuevo). Las cuotas ya pagadas ({formatBs(ver.pagadoTotal)}) se quedan
+                                        (se cobra en Registrar pago). Las cuotas ya pagadas ({formatBs(ver.pagadoTotal)}) pasan a Pagos y anticipos
                                         como pagos de esa deuda.
+                                        {ver.plan.multa > 0 ? ` Se sumo la multa de ${formatBs(ver.plan.multa)} a la deuda.` : ''}
+                                        {' '}No puede sacar otro plan hasta pagar su deuda.
                                         {ver.plan.modoInteres === MODOS_INTERES.CONGELADO
                                             ? ' La mora sigue desde donde estaba: el tiempo del plan no genero interes.'
                                             : ' La mora siguio corriendo como siempre.'}

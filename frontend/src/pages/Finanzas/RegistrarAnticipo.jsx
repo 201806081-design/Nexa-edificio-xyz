@@ -13,7 +13,7 @@ import { DEPARTAMENTOS_ACTIVOS } from '../../constants/expensasMock';
 import { formatBs } from '../../constants/finanzasMock';
 import { cuentaPrincipal, etiquetaCuenta, codigoCuenta } from '../../constants/cajaBancosMock';
 import { calcularDeudas } from '../../constants/deudasMock';
-import { planActivoDe } from '../../constants/planesCuotasMock';
+import { planActivoDe, planIncumplidoDe } from '../../constants/planesCuotasMock';
 
 // Fecha de hoy para el campo de fecha: '2026-11-30'
 const hoyIso = () => {
@@ -99,6 +99,7 @@ export default function RegistrarAnticipo() {
                 tieneVencida: deudas.some((x) => x.vencida),
                 deudaCobrable,
                 planId: plan?.id ?? null,
+                incumplido: planIncumplidoDe(d.id)?.id ?? null,
                 bloqueado: deudaCobrable >= 0.01 || !!plan,
             };
         });
@@ -208,7 +209,8 @@ export default function RegistrarAnticipo() {
                                     </Typography>
                                     <Typography variant="body2" sx={{ mb: 1 }}>
                                         Un anticipo solo se registra cuando el departamento no debe nada. El dinero que entregue
-                                        ahora es un pago de su deuda: puede pagarla completa o en parte, o pagarla en cuotas.
+                                        ahora es un pago de su deuda: puede pagarla completa o en parte{depto.incumplido ? '' : ', o pagarla en cuotas'}.
+                                        {depto.incumplido && ` Incumplio el plan ${depto.incumplido}: no puede sacar otro plan hasta pagar su deuda.`}
                                     </Typography>
                                     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                                         {depto.planId ? (
@@ -222,10 +224,12 @@ export default function RegistrarAnticipo() {
                                                     onClick={() => navigate('/finanzas/pagos/registrar', { state: { deptoPrecargado: depto.id } })}>
                                                     Registrar pago
                                                 </Button>
-                                                <Button size="small" variant="outlined"
-                                                    onClick={() => navigate('/finanzas/pagos/plan-cuotas', { state: { deptoPrecargado: depto.id } })}>
-                                                    Crear plan de cuotas
-                                                </Button>
+                                                {!depto.incumplido && (
+                                                    <Button size="small" variant="outlined"
+                                                        onClick={() => navigate('/finanzas/pagos/plan-cuotas', { state: { deptoPrecargado: depto.id } })}>
+                                                        Crear plan de cuotas
+                                                    </Button>
+                                                )}
                                             </>
                                         )}
                                     </Box>

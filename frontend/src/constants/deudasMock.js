@@ -31,6 +31,8 @@
 //      queda CANCELADO: la deuda vuelve a ser normal y la mora SIGUE DESDE DONDE
 //      ESTABA (los meses del plan no generan mora). Lo mismo al anular un plan:
 //      esos periodos sin mora se guardan en e.moraPausas = [{ desde, hasta, planId, motivo }].
+//    - Si el plan tenia multa por incumplimiento (e.plan.multa), al cancelarse la multa
+//      se suma a la deuda y genera mora desde ese dia (e.multas guarda las ya aplicadas).
 //  Moroso = depto con al menos una expensa VENCIDA (meses > 0) y con saldo.
 //  La fecha de referencia es la del sistema (new Date()), salvo que se pase otra.
 // ============================================================
@@ -211,11 +213,23 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
     const { interes: moraGenerada, tramos } = pagada
         ? { interes: 0, tramos: [] }
         : calcularMora(e, original, fechasMora, config);
+
+    // Multas por incumplir un plan de cuotas: se suman a la deuda y generan mora desde ese dia
+    const multasLista = (e.multas || [])
+        .map((m) => ({ monto: Number(m.monto) || 0, fecha: fechaDeTexto(m.fecha), planId: m.planId }))
+        .filter((m) => m.monto > 0 && m.fecha);
+    if (planVencido && Number(e.plan.multa) > 0) multasLista.push({ monto: Number(e.plan.multa), fecha: limitePlan, planId: e.plan.id });
+    const multa = round2(multasLista.reduce((s, m) => s + m.monto, 0));
+    // Con monto fijo la mora ya se cobra por mes vencido de la expensa: la multa no suma otro recargo fijo
+    const interesMulta = pagada || esMontoFijo(config) ? 0 : round2(multasLista.reduce((s, m) => {
+        const meses = fechasMora.filter((f) => f > finDia(m.fecha)).length;
+        return s + (montoConMora(m.monto, meses, config) - m.monto);
+    }, 0));
     // Meses con mora = meses en los que todavia se debia algo
     const meses = tramos.filter((t) => t.base > 0.005).length;
-    const deudaActual = pagada ? original : round2(original + moraGenerada);
+    const deudaActual = pagada ? original : round2(original + multa + moraGenerada + interesMulta);
     const pendiente = pagada ? 0 : Math.max(0, round2(deudaActual - pagado));
-    const interes = pagada ? Math.max(0, round2(pagado - original)) : moraGenerada;
+    const interes = pagada ? Math.max(0, round2(pagado - original)) : round2(moraGenerada + interesMulta);
 
     let estado = 'Pendiente';
     if (pagada || (pendiente < 0.01 && original > 0)) estado = 'Pagado';
@@ -226,6 +240,8 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
         depto: e.depto, responsable: responsableDe(e.depto), tipo: e.tipo, periodo: e.periodo,
         base, expensaBase: base, agua, extras,
         deudaOriginal: original, meses, interes, deudaActual, pagado, pendiente,
+        // Multa por incumplir un plan de cuotas (0 si no hay)
+        multa: pagada ? 0 : multa,
         // Parte de lo pagado que vino de cuotas de un plan activo (se muestra aparte en Mora).
         // Si el plan se cancela o anula, esas cuotas cuentan como pagos normales de la deuda.
         pagadoCuotas: enPlan ? Math.min(pagado, round2(Number(e.pagadoCuotas) || 0)) : 0,
@@ -237,7 +253,7 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
         // Ultimo plan que se cancelo o anulo sin terminar de pagarse: { id, motivo, desde, hasta }
         planTerminado: (() => {
             if (pagada || enPlan) return null;
-            if (planVencido) return { id: e.plan.id, motivo: 'vencido', hasta: e.plan.limite, congelado: !!congeladaDesde };
+            if (planVencido) return { id: e.plan.id, motivo: 'vencido', hasta: e.plan.limite, congelado: !!congeladaDesde, multa: Number(e.plan.multa) || 0 };
             const ultima = (e.moraPausas || []).at(-1);
             return ultima ? { id: ultima.planId, motivo: ultima.motivo, hasta: ultima.hasta, congelado: true } : null;
         })(),

@@ -180,6 +180,14 @@ const marcarProximaCuota = (plan) => {
 export const planActivoDe = (depto, hoy = new Date()) => PLANES_CUOTAS
     .find((p) => p.depto === String(depto) && estadoDe(p, hoy) === 'Activo') ?? null;
 
+// Plan que el depto incumplio y cuya deuda todavia no pago: mientras exista, no puede sacar otro plan
+export const planIncumplidoDe = (depto, hoy = new Date()) => PLANES_CUOTAS.find((p) => p.depto === String(depto)
+    && estadoDe(p, hoy) === 'Cancelado'
+    && p.expensaIds.some((id) => {
+        const e = EXPENSAS_MOCK.find((x) => x.id === id);
+        return e && situacionExpensa(e, { hoy }).pendiente >= 0.01;
+    })) ?? null;
+
 // Deudas que pueden entrar a un plan: cobrables (con el agua registrada) y que no esten en otro plan
 export const deudasParaPlan = (depto, hoy = new Date()) => calcularDeudas({ hoy })
     .filter((d) => d.depto === String(depto) && d.cobrable)
@@ -261,9 +269,12 @@ const siguienteCodigoPago = () => {
 };
 
 // Valida los datos del formulario. Devuelve '' si todo esta bien.
-export const validarPlan = ({ depto, nCuotas, primera, total }, hoy = new Date()) => {
+export const validarPlan = ({ depto, nCuotas, primera, total, multa = 0 }, hoy = new Date()) => {
+    if (multa !== 0 && !(Number(multa) > 0)) return 'Ingrese el monto de la multa (mayor a Bs 0) o desactivela.';
     if (!depto) return 'Seleccione un departamento.';
     if (planActivoDe(depto, hoy)) return 'Este departamento ya tiene un plan de cuotas activo.';
+    const incumplido = planIncumplidoDe(depto, hoy);
+    if (incumplido) return `Este departamento incumplio el plan ${incumplido.id}: debe pagar su deuda antes de obtener otro plan.`;
     if (!(total > 0)) return 'El departamento no tiene deudas para pagar en cuotas.';
     const n = Number(nCuotas);
     if (!Number.isInteger(n) || n < LIMITES_CUOTAS.min || n > LIMITES_CUOTAS.max) {
@@ -275,10 +286,11 @@ export const validarPlan = ({ depto, nCuotas, primera, total }, hoy = new Date()
 };
 
 // Crea el plan con las deudas cobrables del depto. Devuelve el plan.
-export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, observacion = '' }, hoy = new Date()) => {
+export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, observacion = '', multa = 0 }, hoy = new Date()) => {
     const deudas = deudasParaPlan(depto, hoy);
     const total = round2(deudas.reduce((s, d) => s + d.pendiente, 0));
-    const error = validarPlan({ depto, nCuotas, primera, total }, hoy);
+    const error = validarPlan({ depto, nCuotas, primera, total, multa }, hoy);
+    const montoMulta = Math.round((Number(multa) || 0) * 100) / 100;
     if (error) throw new Error(error);
 
     const proyeccion = proyectarPlan({ depto, nCuotas, primera, frecuencia, modoInteres }, hoy);
@@ -286,14 +298,19 @@ export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, ob
     const hoyTexto = fechaTexto(hoy);
     // limite = fecha de la primera cuota (se actualiza con cada pago)
     const limite = proyeccion.filas[0]?.vence ?? null;
-    deudas.forEach((d) => {
+    deudas.forEach((d, i) => {
         const exp = EXPENSAS_MOCK.find((e) => e.id === d.expensaId);
         if (!exp) return;
+        // Si venia de un plan cancelado con multa, la multa se queda en la deuda
+        if (exp.plan?.multa > 0 && exp.plan.limite) {
+            exp.multas = [...(exp.multas || []), { monto: exp.plan.multa, fecha: exp.plan.limite, planId: exp.plan.id }];
+        }
         // Si venia de un plan cancelado, se guarda el tiempo que estuvo sin mora antes de reemplazarlo
         if (exp.plan?.congeladaHasta && exp.plan.limite) {
             exp.moraPausas = [...(exp.moraPausas || []), { desde: exp.plan.congeladaHasta, hasta: exp.plan.limite, planId: exp.plan.id, motivo: 'vencido' }];
         }
-        exp.plan = { id, congeladaHasta: modoInteres === MODOS_INTERES.CONGELADO ? hoyTexto : null, limite };
+        // La multa por incumplimiento se carga una sola vez (en la deuda mas antigua del plan)
+        exp.plan = { id, congeladaHasta: modoInteres === MODOS_INTERES.CONGELADO ? hoyTexto : null, limite, multa: i === 0 ? montoMulta : 0 };
     });
 
     const plan = {
@@ -303,6 +320,7 @@ export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, ob
         periodos: deudas.map((d) => d.periodo),
         montoInicial: total,
         observacion: observacion.trim(),
+        multa: montoMulta,
         // Interes estimado del plan (0 si esta congelado)
         interesEstimado: 0,
         cuotas: [],
