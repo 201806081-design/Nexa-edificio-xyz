@@ -1,20 +1,18 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
     Box, Typography, Paper, Button, Select, MenuItem, TextField, Alert, Chip,
-    Table, TableHead, TableBody, TableRow, TableCell, Checkbox, FormControlLabel, IconButton, Tooltip,
+    Table, TableHead, TableBody, TableRow, TableCell, Checkbox, FormControlLabel,
 } from '@mui/material';
 import SavingsIcon from '@mui/icons-material/Savings';
-import QrCode2Icon from '@mui/icons-material/QrCode2';
-import ShareIcon from '@mui/icons-material/Share';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
+import QrPago from '../../components/QrPago';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import {
     MEDIOS_PAGO, PAGOS_MOCK, HISTORIAL_ANTICIPOS,
 } from '../../constants/pagosMock';
 import { EXPENSAS_MOCK } from '../../constants/expensasMock';
 import { deudasPorDepto, registrarAbono, fechaDeTexto } from '../../constants/deudasMock';
+import { planIncumplidoDe } from '../../constants/planesCuotasMock';
 import { formatBs } from '../../constants/finanzasMock';
 import { cuentaPrincipal, etiquetaCuenta, codigoCuenta } from '../../constants/cajaBancosMock';
 
@@ -103,7 +101,17 @@ export default function RegistrarPago() {
 
     const depto = deptosDisponibles.find((d) => d.id === deptoId);
     const saldoPendiente = depto ? depto.saldoPendiente : 0;
+    // Con deuda vencida (mora) se paga el total: no hay pagos parciales. Para pagar en partes
+    // esta el plan de cuotas (si no incumplio uno antes).
+    const pagoTotalObligatorio = !!depto && depto.deudas.some((d) => d.vencida);
+    const moraDepto = depto ? depto.deudas.reduce((s, d) => s + (d.mora || 0), 0) : 0;
+    const multaDepto = depto ? depto.deudas.reduce((s, d) => s + (d.multa || 0), 0) : 0;
+    const incumplido = depto ? planIncumplidoDe(depto.id) : null;
     const refCfg = REF_CONFIG[medio] || REF_CONFIG['Transferencia'];
+
+    const creditoDe = (id) => HISTORIAL_ANTICIPOS
+        .filter((a) => a.depto === id)
+        .reduce((s, a) => s + (a.credito || 0), 0);
 
     const creditoDepto = useMemo(() => {
         if (!depto) return 0;
@@ -128,7 +136,8 @@ export default function RegistrarPago() {
     const faltaReferencia = !soloCredito && efectivoNum > 0 && refObligatoria && !referencia.trim();
 
     const distribuidoOk = depto && totalEfectivo > 0 && totalAplicado === totalEfectivo
-        && !excedeSaldo && !faltaReferencia;
+        && !excedeSaldo && !faltaReferencia
+        && (!pagoTotalObligatorio || Math.abs(totalAplicado - saldoPendiente) < 0.01);
 
     // Auto-generar referencia QR cuando se elige QR y no hay referencia
     useEffect(() => {
@@ -158,18 +167,27 @@ export default function RegistrarPago() {
         });
     };
 
+    // Deuda vencida: el monto es el total de la deuda (menos el credito si se aplica)
+    const fijarTotal = (d, conCredito) => {
+        const total = d.deudas.reduce((s, x) => s + x.pendiente, 0);
+        const credito = conCredito ? Math.min(creditoDe(d.id), total) : 0;
+        setAplicaciones(d.deudas.map((x) => ({ periodo: x.periodo, aplicar: x.pendiente, expensaId: x.expensaId })));
+        setMonto(String(Math.round((total - credito) * 100) / 100));
+    };
+
     const cambiarDepto = (id) => {
         setDeptoId(id);
         const d = deptosDisponibles.find((x) => x.id === id);
+        setMonto('');
+        setAplicarCredito(false);
         if (d) {
             setAplicaciones(d.deudas.map((x) => ({ periodo: x.periodo, aplicar: 0, expensaId: x.expensaId })));
             setPagadoPor((d.responsable || '').split(' · ')[0]);
+            if (d.deudas.some((x) => x.vencida)) fijarTotal(d, false);
         } else {
             setAplicaciones([]);
             setPagadoPor('');
         }
-        setMonto('');
-        setAplicarCredito(false);
     };
 
     useEffect(() => {
@@ -180,9 +198,14 @@ export default function RegistrarPago() {
                 setDeptoId(d.id);
                 setAplicaciones(d.deudas.map((x) => ({ periodo: x.periodo, aplicar: 0, expensaId: x.expensaId })));
                 setPagadoPor((d.responsable || '').split(' · ')[0]);
-                const montoP = s.montoPendiente || d.saldoPendiente;
-                setMonto(String(montoP));
-                setAplicaciones(distribuir(d.deudas, montoP));
+                if (d.deudas.some((x) => x.vencida)) {
+                    // Con mora se paga el total de la deuda del depto
+                    fijarTotal(d, false);
+                } else {
+                    const montoP = s.montoPendiente || d.saldoPendiente;
+                    setMonto(String(montoP));
+                    setAplicaciones(distribuir(d.deudas, montoP));
+                }
             }
             window.history.replaceState({}, '');
         }
@@ -196,6 +219,7 @@ export default function RegistrarPago() {
         const d = deudasPorDepto({ soloCobrables: true, hoy: fechaDeTexto(fechaBonita(valor)) ?? new Date() })
             .find((x) => x.id === depto.id);
         if (!d) { cambiarDepto(''); return; }
+        if (d.deudas.some((x) => x.vencida)) { fijarTotal(d, aplicarCredito); return; }
         const efectivo = Number(monto) || 0;
         const credito = aplicarCredito ? Math.min(creditoDepto, Math.max(0, d.saldoPendiente - efectivo)) : 0;
         setAplicaciones(distribuir(d.deudas, efectivo + credito));
@@ -211,6 +235,7 @@ export default function RegistrarPago() {
 
     const toggleCredito = (checked) => {
         setAplicarCredito(checked);
+        if (pagoTotalObligatorio) { fijarTotal(depto, checked); return; }
         const efectivo = Number(monto) || 0;
         const credito = checked ? Math.min(creditoDepto, Math.max(0, saldoPendiente - efectivo)) : 0;
         const totalADistribuir = efectivo + credito;
@@ -377,7 +402,32 @@ export default function RegistrarPago() {
                             <Typography variant="body2" sx={{ fontWeight: 700, color: '#D9534F', mt: 0.5 }}>
                                 Saldo pendiente actual: {formatBs(saldoPendiente)}
                             </Typography>
+                            {(moraDepto > 0 || multaDepto > 0) && (
+                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                    Incluye {moraDepto > 0 ? `mora ${formatBs(moraDepto)}` : ''}
+                                    {moraDepto > 0 && multaDepto > 0 ? ' y ' : ''}
+                                    {multaDepto > 0 ? `multa por incumplir el plan ${formatBs(multaDepto)}` : ''}
+                                </Typography>
+                            )}
                         </Box>
+                    )}
+
+                    {pagoTotalObligatorio && (
+                        <Alert severity="warning" sx={{ mb: 2 }}>
+                            <Typography variant="body2" sx={{ fontWeight: 700 }}>Deuda vencida: se paga el total ({formatBs(saldoPendiente)})</Typography>
+                            <Typography variant="body2" sx={{ mb: incumplido ? 0 : 1 }}>
+                                Con mora no se aceptan pagos parciales.
+                                {incumplido
+                                    ? ` Incumplio el plan ${incumplido.id}: no puede sacar otro plan, debe pagar todo.`
+                                    : ' Si no puede pagar todo, puede pagarlo con un plan de cuotas.'}
+                            </Typography>
+                            {!incumplido && (
+                                <Button size="small" variant="outlined" color="warning"
+                                    onClick={() => navigate('/finanzas/pagos/plan-cuotas', { state: { deptoPrecargado: depto.id } })}>
+                                    Crear plan de cuotas
+                                </Button>
+                            )}
+                        </Alert>
                     )}
 
                     {depto && creditoDepto > 0 && (
@@ -432,7 +482,9 @@ export default function RegistrarPago() {
                                 )}
                             </Typography>
                             <TextField fullWidth type="number" placeholder="Bs 0,00" value={monto}
-                                onChange={(e) => cambiarMonto(e.target.value)} />
+                                onChange={(e) => cambiarMonto(e.target.value)}
+                                disabled={pagoTotalObligatorio}
+                                helperText={pagoTotalObligatorio ? 'Total de la deuda (no se puede cambiar)' : ''} />
                         </Box>
                     </Box>
 
@@ -475,47 +527,19 @@ export default function RegistrarPago() {
                             {/* Bloque QR mock cuando medio === 'QR' */}
                             {medio === 'QR' && (
                                 <Box sx={{ mt: 2, bgcolor: '#F8FAFC', border: '1px solid #CFDCEA', borderRadius: 2, p: 2 }}>
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, flexWrap: 'wrap' }}>
-                                        <QrCode2Icon sx={{ color: 'primary.main' }} />
-                                        <Typography variant="body2" sx={{ fontWeight: 700, flex: 1 }}>
-                                            QR para el residente
-                                        </Typography>
-                                        <Tooltip title="Regenerar referencia">
-                                            <IconButton size="small" onClick={regenerarQR}>
-                                                <RefreshIcon fontSize="small" />
-                                            </IconButton>
-                                        </Tooltip>
-                                    </Box>
                                     {!depto ? (
                                         <Alert severity="info" sx={{ bgcolor: '#E4EEF5', color: 'text.primary' }}>
                                             Seleccione un departamento para generar el QR.
                                         </Alert>
                                     ) : (
-                                        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-                                            <Box sx={{ bgcolor: '#fff', p: 1.5, borderRadius: 2, border: '1px solid #E4E7EB' }}>
-                                                <QRCodeSVG value={datosQR || 'EDIFICIO-XYZ'} size={200} level="M" />
-                                            </Box>
-                                            <Box sx={{ flex: 1, minWidth: 180 }}>
-                                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                                    Referencia
-                                                </Typography>
-                                                <Typography variant="body2" sx={{ fontWeight: 700, mb: 1 }}>{referencia}</Typography>
-                                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                                                    Banco destino
-                                                </Typography>
-                                                <Typography variant="body2" sx={{ fontWeight: 700, mb: 1.5 }} color={cuentaBanco ? 'text.primary' : 'error.main'}>
-                                                    {cuentaBanco ? etiquetaCuenta(cuentaBanco) : 'Sin cuenta bancaria registrada'}
-                                                </Typography>
-                                                <Button fullWidth variant="contained" startIcon={<ShareIcon />}
-                                                    onClick={compartirPorComunicados}
-                                                    sx={{ textTransform: 'none' }}>
-                                                    Compartir con el residente
-                                                </Button>
-                                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5, fontStyle: 'italic' }}>
-                                                    Abre Comunicados con el QR listo para enviar.
-                                                </Typography>
-                                            </Box>
-                                        </Box>
+                                        <QrPago
+                                            monto={efectivoNum > 0 ? efectivoNum : saldoPendiente}
+                                            concepto={`Expensas · Depto. ${depto.id}`}
+                                            referencia={referencia}
+                                            banco={cuentaBanco ? etiquetaCuenta(cuentaBanco) : ''}
+                                            onRegenerar={regenerarQR}
+                                            onCompartir={compartirPorComunicados}
+                                        />
                                     )}
                                     <Alert severity="info" icon={false} sx={{ bgcolor: '#E4EEF5', color: 'text.primary', mt: 1.5, fontSize: 12 }}>
                                         <Typography variant="caption">
@@ -591,6 +615,13 @@ export default function RegistrarPago() {
                                                                 sx={{ ml: 1, bgcolor: '#FDE7E6', color: '#D9534F', fontWeight: 600, height: 22 }}
                                                             />
                                                         )}
+                                                        {d.multa > 0 && (
+                                                            <Chip
+                                                                size="small"
+                                                                label={`+ ${formatBs(d.multa)} multa`}
+                                                                sx={{ ml: 0.5, bgcolor: '#FBEAE9', color: '#B23B37', fontWeight: 600, height: 22 }}
+                                                            />
+                                                        )}
                                                     </TableCell>
                                                     <TableCell>{formatBs(d.totalDeuda)}</TableCell>
                                                     <TableCell sx={{ color: '#2E9D78' }}>{formatBs(d.pagado)}</TableCell>
@@ -606,7 +637,7 @@ export default function RegistrarPago() {
                                                         />
                                                     </TableCell>
                                                     <TableCell>
-                                                        <TextField size="small" type="number" value={ap ? ap.aplicar : 0}
+                                                        <TextField size="small" type="number" value={ap ? ap.aplicar : 0} disabled={pagoTotalObligatorio}
                                                             onChange={(e) => cambiarAplicar(d.periodo, e.target.value)} sx={{ width: 110 }} />
                                                     </TableCell>
                                                 </TableRow>

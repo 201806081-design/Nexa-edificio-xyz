@@ -14,14 +14,18 @@ import PercentIcon from '@mui/icons-material/Percent';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import SavingsIcon from '@mui/icons-material/Savings';
 import PaidIcon from '@mui/icons-material/Paid';
+import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
+import GavelIcon from '@mui/icons-material/Gavel';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { formatBs } from '../../constants/finanzasMock';
 import { EXPENSAS_MOCK, DEPARTAMENTOS_ACTIVOS } from '../../constants/expensasMock';
 import { periodosConMovimientos, periodoEnCurso } from '../../constants/periodos';
 import { PAGOS_MOCK, HISTORIAL_ANTICIPOS, totalPago } from '../../constants/pagosMock';
 import { textoMora } from '../../constants/moraMock';
-import { historialDepto, round2 } from '../../constants/deudasMock';
+import { historialDepto, round2, fechaDeTexto } from '../../constants/deudasMock';
+import { PLANES_CUOTAS, estadoDe, resumenPlan, fechaTexto } from '../../constants/planesCuotasMock';
 import { responsableDe } from '../../constants/edificioMock';
 import { deptoDeUsuario } from '../../constants/usuariosMock';
 import { ROLES } from '../../constants/permisos';
@@ -92,6 +96,9 @@ function computeMovimientos(deptoId, periodoFiltro) {
         .filter((p) => p.depto === deptoId)
         .map((p) => ({
             tipo: 'Pago',
+            // Que se pago: una expensa, una cuota de un plan o con el saldo a favor de un anticipo
+            concepto: p.planId ? 'Cuota de plan' : (p.medio === 'Crédito a favor' ? 'Pago con saldo a favor' : 'Pago de expensa'),
+            esCuota: !!p.planId,
             id: p.id,
             fecha: p.fecha,
             periodoAsociado: p.periodoAplicado,
@@ -104,6 +111,7 @@ function computeMovimientos(deptoId, periodoFiltro) {
         .filter((a) => a.depto === deptoId)
         .map((a) => ({
             tipo: 'Anticipo',
+            concepto: 'Anticipo',
             id: a.id,
             fecha: a.fecha,
             periodoAsociado: null,
@@ -117,7 +125,32 @@ function computeMovimientos(deptoId, periodoFiltro) {
     // Un pago se muestra en el periodo de la expensa que cubre (ej. el pago del 05/11
     // de la expensa de octubre aparece en "Octubre 2026") y tambien en el mes en que se hizo.
     // Un anticipo se muestra en el mes en que se recibio.
-    const todos = [...pagos, ...anticipos]
+    // Plan de cuotas incumplido: movimientos internos (no entra dinero nuevo)
+    //   - las cuotas pagadas pasan a Pagos y anticipos como pagos de la deuda
+    //   - la multa por incumplimiento (si el plan la tenia) se suma a la deuda
+    const internos = [];
+    PLANES_CUOTAS.filter((p) => p.depto === deptoId && ['Cancelado', 'Anulado'].includes(estadoDe(p))).forEach((p) => {
+        const r = resumenPlan(p);
+        // Transferencia de cuotas a Pagos y anticipos: la registra el administrador (quien, cuando, por que)
+        if (p.traspaso) {
+            internos.push({
+                tipo: 'Plan', concepto: 'Traspaso de cuotas', id: p.id, fecha: p.traspaso.fecha,
+                periodoAsociado: `${p.traspaso.motivo} · por ${p.traspaso.por}`, medio: 'Interno',
+                monto: p.traspaso.monto, estado: 'Traspaso',
+            });
+        }
+        if (r.estado !== 'Cancelado') return;
+        const vence = fechaDeTexto(r.limite);
+        const fecha = vence ? fechaTexto(new Date(vence.getFullYear(), vence.getMonth(), vence.getDate() + 1)) : r.limite;
+        if (p.multa > 0) {
+            internos.push({
+                tipo: 'Plan', concepto: 'Multa por incumplir', esMulta: true, id: p.id, fecha,
+                periodoAsociado: `Cuota ${r.incumplida?.numero} sin pagar al ${r.limite}`, medio: '—',
+                monto: p.multa, estado: 'Cargo',
+            });
+        }
+    });
+    const todos = [...pagos, ...anticipos, ...internos]
         .filter((m) => periodoFiltro === 'Todos los periodos'
             || fechaEnPeriodo(m.fecha, periodoFiltro)
             || (m.tipo === 'Pago' && (m.periodoAsociado || '').includes(periodoFiltro)))
@@ -177,11 +210,23 @@ function computeEstadoCuenta(deptoId, deptos, periodoFiltro) {
     };
 }
 
-const movimientoChipSx = (tipo) => (tipo === 'Pago'
-    ? { bgcolor: '#E4F4EE', color: '#2E9D78', fontWeight: 700 }
-    : { bgcolor: '#E4EEF5', color: '#1F5F8B', fontWeight: 700 });
+// Colores por concepto (paleta del sistema): expensa verde, cuota morado, anticipo azul, saldo a favor ambar
+const COLORES_CONCEPTO = {
+    'Pago de expensa': { bgcolor: '#E4F4EE', color: '#2E9D78' },
+    'Cuota de plan': { bgcolor: '#EFEAF8', color: '#8E6DD1' },
+    'Pago con saldo a favor': { bgcolor: '#FDF0D5', color: '#B6802A' },
+    Anticipo: { bgcolor: '#E4EEF5', color: '#1F5F8B' },
+    'Traspaso de cuotas': { bgcolor: '#EEF1F4', color: '#5B6B7A' },
+    'Multa por incumplir': { bgcolor: '#FBEAE9', color: '#B23B37' },
+};
+const movimientoChipSx = (concepto) => ({ ...(COLORES_CONCEPTO[concepto] || COLORES_CONCEPTO.Anticipo), fontWeight: 700, '& .MuiChip-icon': { color: 'inherit' } });
 
-const movimientoIcon = (tipo) => (tipo === 'Pago' ? <PaidIcon fontSize="small" /> : <AccountBalanceWalletIcon fontSize="small" />);
+const movimientoIcon = (m) => {
+    if (m.tipo === 'Anticipo') return <AccountBalanceWalletIcon fontSize="small" />;
+    if (m.tipo === 'Plan') return m.esMulta ? <GavelIcon fontSize="small" /> : <SwapHorizIcon fontSize="small" />;
+    if (m.esCuota) return <EventRepeatIcon fontSize="small" />;
+    return <PaidIcon fontSize="small" />;
+};
 
 // Label de estado segun el tipo de movimiento.
 // Pagos: 'Completo' / 'Parcial' (lo que ya usa el sistema).
@@ -189,11 +234,16 @@ const movimientoIcon = (tipo) => (tipo === 'Pago' ? <PaidIcon fontSize="small" /
 // que confunde con pagos parciales — un anticipo nunca es un "pago parcial" porque es
 // un adelanto, no una cuota insuficiente).
 const labelEstadoMovimiento = (m) => {
+    if (m.tipo === 'Plan') return m.estado;
+    // Cuota de un plan: el pago de la cuota esta completo; "Completo" en el ultimo = plan terminado
+    if (m.esCuota) return m.estado === 'Completo' ? 'Plan completado' : 'Cuota pagada';
     if (m.tipo === 'Pago') return m.estado;
     if (m.estado === 'Parcial') return 'Con saldo a favor';
     return m.estado;
 };
 const chipEstadoMovimientoSx = (m) => {
+    if (m.tipo === 'Plan') return m.esMulta ? { bgcolor: '#FBEAE9', color: '#B23B37' } : { bgcolor: '#EEF1F4', color: '#5B6B7A' };
+    if (m.esCuota) return { bgcolor: '#E4F4EE', color: '#2E9D78' };
     if (m.tipo === 'Pago') {
         return m.estado === 'Completo'
             ? { bgcolor: '#E4F4EE', color: '#2E9D78' }
@@ -454,17 +504,17 @@ export default function EstadoCuenta() {
                                             </TableCell>
                                         </TableRow>
                                     ) : consultado.movimientos.map((m) => (
-                                        <TableRow key={`${m.tipo}-${m.id}`}>
+                                        <TableRow key={`${m.tipo}-${m.concepto}-${m.id}`}>
                                             <TableCell>{m.fecha}</TableCell>
                                             <TableCell>
-                                                <Chip size="small" icon={movimientoIcon(m.tipo)} label={m.tipo}
-                                                    sx={movimientoChipSx(m.tipo)} />
+                                                <Chip size="small" icon={movimientoIcon(m)} label={m.concepto}
+                                                    sx={movimientoChipSx(m.concepto)} />
                                             </TableCell>
                                             <TableCell sx={{ color: 'primary.main', fontWeight: 600 }}>{m.id}</TableCell>
                                             <TableCell>{m.medio}</TableCell>
                                             <TableCell>{m.periodoAsociado || '—'}</TableCell>
-                                            <TableCell align="right" sx={{ fontWeight: 700, color: m.tipo === 'Pago' ? '#2E9D78' : '#1F5F8B' }}>
-                                                {formatBs(m.monto)}
+                                            <TableCell align="right" sx={{ fontWeight: 700, color: m.esMulta ? '#B23B37' : m.tipo === 'Plan' ? '#5B6B7A' : m.tipo === 'Pago' ? '#2E9D78' : '#1F5F8B' }}>
+                                                {m.esMulta ? '+ ' : ''}{formatBs(m.monto)}
                                             </TableCell>
                                             <TableCell align="right" sx={{ fontWeight: 600, color: (m.credito || 0) > 0 ? '#2E9D78' : 'text.secondary' }}>
                                                 {m.tipo === 'Anticipo' ? formatBs(m.credito || 0) : '—'}

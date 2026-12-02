@@ -1,3 +1,5 @@
+// Fecha de demostracion: debe cargarse antes que todo (reemplaza Date para todo el sistema)
+import './utils/fechaDemo';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ThemeProvider, CssBaseline } from '@mui/material';

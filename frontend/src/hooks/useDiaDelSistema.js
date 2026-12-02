@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { EVENTO_FECHA_DEMO } from '../utils/fechaDemo';
 
 // Dia actual segun la fecha de la computadora: '2026-11-30' (solo sirve para comparar)
 const diaDeHoy = () => {
@@ -22,7 +23,10 @@ export function useDiaDelSistema() {
         const intervalo = setInterval(revisar, 1000);
         window.addEventListener('focus', revisar);
         document.addEventListener('visibilitychange', revisar);
+        // Al cambiar la fecha de demostracion, la pantalla se actualiza al instante
+        window.addEventListener(EVENTO_FECHA_DEMO, revisar);
         return () => {
+            window.removeEventListener(EVENTO_FECHA_DEMO, revisar);
             clearInterval(intervalo);
             window.removeEventListener('focus', revisar);
             document.removeEventListener('visibilitychange', revisar);

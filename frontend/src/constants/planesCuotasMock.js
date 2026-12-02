@@ -10,8 +10,9 @@
 //
 //  Cada cuota tiene su fecha: si pasa la fecha de una cuota sin pagarla, el plan
 //  se CANCELA SOLO (se calcula con la fecha del sistema). Lo que falta vuelve a
-//  ser deuda normal, las cuotas ya pagadas cuentan como pagos de esa deuda y la
-//  mora sigue desde donde estaba (ver deudasMock).
+//  ser deuda normal y la mora se recalcula completa (ver deudasMock). Las cuotas ya
+//  pagadas siguen descontando la deuda; el administrador las transfiere a
+//  "Pagos y anticipos" (transferirCuotas) y queda registrado quien, cuando y por que.
 //
 //  Interes durante el plan (lo elige el administrador):
 //    - Congelado (por defecto): la deuda queda fija el dia del plan.
@@ -44,7 +45,7 @@ export const TEXTO_MODO_INTERES = {
     [MODOS_INTERES.CONTINUA]: 'Interes sigue corriendo',
 };
 export const AYUDA_MODO_INTERES = {
-    [MODOS_INTERES.CONGELADO]: 'La deuda queda fija hoy y las cuotas son iguales. Si una cuota no se paga hasta su fecha, el plan se cancela y la mora sigue desde donde estaba.',
+    [MODOS_INTERES.CONGELADO]: 'La deuda queda fija hoy y las cuotas son iguales. Si una cuota no se paga hasta su fecha, el plan se cancela y los intereses vuelven a correr (se recalculan completos).',
     [MODOS_INTERES.CONTINUA]: 'La mora sigue con la regla de Configurar mora. Se calcula el interes hasta la ultima cuota y las cuotas quedan iguales con ese interes incluido. Si una cuota no se paga hasta su fecha, el plan se cancela.',
 };
 export const LIMITES_CUOTAS = { min: 2, max: 24 };
@@ -180,6 +181,14 @@ const marcarProximaCuota = (plan) => {
 export const planActivoDe = (depto, hoy = new Date()) => PLANES_CUOTAS
     .find((p) => p.depto === String(depto) && estadoDe(p, hoy) === 'Activo') ?? null;
 
+// Plan que el depto incumplio y cuya deuda todavia no pago: mientras exista, no puede sacar otro plan
+export const planIncumplidoDe = (depto, hoy = new Date()) => PLANES_CUOTAS.find((p) => p.depto === String(depto)
+    && estadoDe(p, hoy) === 'Cancelado'
+    && p.expensaIds.some((id) => {
+        const e = EXPENSAS_MOCK.find((x) => x.id === id);
+        return e && situacionExpensa(e, { hoy }).pendiente >= 0.01;
+    })) ?? null;
+
 // Deudas que pueden entrar a un plan: cobrables (con el agua registrada) y que no esten en otro plan
 export const deudasParaPlan = (depto, hoy = new Date()) => calcularDeudas({ hoy })
     .filter((d) => d.depto === String(depto) && d.cobrable)
@@ -244,6 +253,7 @@ export const resumenPlan = (plan, hoy = new Date()) => {
         cuotas, pagadas, vencidas: vencidas.length, proxima: estado === 'Activo' ? proxima : null,
         saldo: estado === 'Activo' ? round2(cuotas.reduce((s, c) => s + c.aPagar, 0)) : 0,
         pagadoTotal: round2(plan.cuotas.reduce((s, c) => s + (c.pagado || 0) + (c.recargoPagado || 0), 0)),
+        traspaso: plan.traspaso ?? null,
         estadoVisible,
     };
 };
@@ -261,9 +271,12 @@ const siguienteCodigoPago = () => {
 };
 
 // Valida los datos del formulario. Devuelve '' si todo esta bien.
-export const validarPlan = ({ depto, nCuotas, primera, total }, hoy = new Date()) => {
+export const validarPlan = ({ depto, nCuotas, primera, total, multa = 0 }, hoy = new Date()) => {
+    if (multa !== 0 && !(Number(multa) > 0)) return 'Ingrese el monto de la multa (mayor a Bs 0) o desactivela.';
     if (!depto) return 'Seleccione un departamento.';
     if (planActivoDe(depto, hoy)) return 'Este departamento ya tiene un plan de cuotas activo.';
+    const incumplido = planIncumplidoDe(depto, hoy);
+    if (incumplido) return `Este departamento incumplio el plan ${incumplido.id}: debe pagar su deuda antes de obtener otro plan.`;
     if (!(total > 0)) return 'El departamento no tiene deudas para pagar en cuotas.';
     const n = Number(nCuotas);
     if (!Number.isInteger(n) || n < LIMITES_CUOTAS.min || n > LIMITES_CUOTAS.max) {
@@ -275,10 +288,11 @@ export const validarPlan = ({ depto, nCuotas, primera, total }, hoy = new Date()
 };
 
 // Crea el plan con las deudas cobrables del depto. Devuelve el plan.
-export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, observacion = '' }, hoy = new Date()) => {
+export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, observacion = '', multa = 0 }, hoy = new Date()) => {
     const deudas = deudasParaPlan(depto, hoy);
     const total = round2(deudas.reduce((s, d) => s + d.pendiente, 0));
-    const error = validarPlan({ depto, nCuotas, primera, total }, hoy);
+    const error = validarPlan({ depto, nCuotas, primera, total, multa }, hoy);
+    const montoMulta = Math.round((Number(multa) || 0) * 100) / 100;
     if (error) throw new Error(error);
 
     const proyeccion = proyectarPlan({ depto, nCuotas, primera, frecuencia, modoInteres }, hoy);
@@ -286,14 +300,18 @@ export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, ob
     const hoyTexto = fechaTexto(hoy);
     // limite = fecha de la primera cuota (se actualiza con cada pago)
     const limite = proyeccion.filas[0]?.vence ?? null;
-    deudas.forEach((d) => {
+    deudas.forEach((d, i) => {
         const exp = EXPENSAS_MOCK.find((e) => e.id === d.expensaId);
         if (!exp) return;
-        // Si venia de un plan cancelado, se guarda el tiempo que estuvo sin mora antes de reemplazarlo
-        if (exp.plan?.congeladaHasta && exp.plan.limite) {
-            exp.moraPausas = [...(exp.moraPausas || []), { desde: exp.plan.congeladaHasta, hasta: exp.plan.limite, planId: exp.plan.id, motivo: 'vencido' }];
+        // Si venia de un plan cancelado con multa, la multa se queda en la deuda
+        if (exp.plan?.multa > 0 && exp.plan.limite) {
+            exp.multas = [...(exp.multas || []), { monto: exp.plan.multa, fecha: exp.plan.limite, planId: exp.plan.id }];
         }
-        exp.plan = { id, congeladaHasta: modoInteres === MODOS_INTERES.CONGELADO ? hoyTexto : null, limite };
+        // Cuotas de un plan anterior ya transferidas: desde ahora son pagos normales de la deuda
+        if (exp.cuotasTransferidas) { exp.pagadoCuotas = 0; exp.cuotasTransferidas = false; }
+        delete exp.planAnulado;
+        // La multa por incumplimiento se carga una sola vez (en la deuda mas antigua del plan)
+        exp.plan = { id, congeladaHasta: modoInteres === MODOS_INTERES.CONGELADO ? hoyTexto : null, limite, multa: i === 0 ? montoMulta : 0 };
     });
 
     const plan = {
@@ -303,6 +321,7 @@ export const crearPlan = ({ depto, frecuencia, nCuotas, primera, modoInteres, ob
         periodos: deudas.map((d) => d.periodo),
         montoInicial: total,
         observacion: observacion.trim(),
+        multa: montoMulta,
         // Interes estimado del plan (0 si esta congelado)
         interesEstimado: 0,
         cuotas: [],
@@ -377,18 +396,33 @@ export const pagarCuota = (planId, { medio, referencia = '', pagadoPor = '' }, h
     return { pago, cuota: { ...cuota }, plan };
 };
 
-// Anula el plan: las cuotas pagadas se quedan como pagos; la deuda que falta vuelve a ser normal
-// y la mora sigue desde donde estaba (el tiempo con interes congelado no genera mora).
-export const anularPlan = (planId, hoy = new Date()) => {
+// Transfiere lo pagado en cuotas de un plan cancelado a "Pagos y anticipos" (lo hace el administrador).
+// No entra dinero nuevo: esas cuotas ya descontaban la deuda; solo cambian de columna y queda el registro.
+export const transferirCuotas = (planId, { por, motivo }, hoy = new Date()) => {
+    const plan = PLANES_CUOTAS.find((p) => p.id === planId);
+    if (!plan || estadoDe(plan, hoy) !== 'Cancelado') throw new Error('Solo se transfieren las cuotas de un plan cancelado.');
+    if (plan.traspaso) throw new Error('Las cuotas de este plan ya se transfirieron.');
+    const monto = round2(plan.cuotas.reduce((s, c) => s + (c.pagado || 0), 0));
+    if (!(monto > 0)) throw new Error('El plan no tiene cuotas pagadas para transferir.');
+    if (!String(motivo || '').trim()) throw new Error('Escriba el motivo de la transferencia.');
+    plan.traspaso = { fecha: fechaTexto(hoy), por: por || 'Administrador', motivo: motivo.trim(), monto };
+    expensasDe(plan).forEach((e) => { if (e.plan?.id === plan.id) e.cuotasTransferidas = true; });
+    return plan;
+};
+
+// Anula el plan (decision del administrador, sin multa): la deuda que falta vuelve a ser normal y la
+// mora se recalcula completa. Las cuotas pagadas pasan a "Pagos y anticipos" en el mismo momento.
+export const anularPlan = (planId, { por = 'Administrador' } = {}, hoy = new Date()) => {
     const plan = PLANES_CUOTAS.find((p) => p.id === planId);
     if (!plan || estadoDe(plan, hoy) !== 'Activo') return null;
     plan.estado = 'Anulado';
     plan.fechaAnulacion = fechaTexto(hoy);
+    const monto = round2(plan.cuotas.reduce((s, c) => s + (c.pagado || 0), 0));
+    if (monto > 0) plan.traspaso = { fecha: plan.fechaAnulacion, por, motivo: 'Plan anulado por el administrador', monto };
     expensasDe(plan).forEach((e) => {
         if (e.plan?.id !== plan.id) return;
-        if (e.plan.congeladaHasta) {
-            e.moraPausas = [...(e.moraPausas || []), { desde: e.plan.congeladaHasta, hasta: plan.fechaAnulacion, planId: plan.id, motivo: 'anulado' }];
-        }
+        e.planAnulado = { id: plan.id, fecha: plan.fechaAnulacion, congelado: !!e.plan.congeladaHasta };
+        if (monto > 0) e.cuotasTransferidas = true;
         delete e.plan;
     });
     return plan;

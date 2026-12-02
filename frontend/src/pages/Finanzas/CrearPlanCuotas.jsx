@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
     Box, Typography, Paper, Button, Select, MenuItem, TextField, Alert, Chip,
-    ToggleButton, ToggleButtonGroup, Table, TableHead, TableBody, TableRow, TableCell, Divider,
+    ToggleButton, ToggleButtonGroup, Table, TableHead, TableBody, TableRow, TableCell, Divider, Switch, InputAdornment,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
@@ -13,7 +13,7 @@ import { textoMora } from '../../constants/moraMock';
 import { formatBs } from '../../constants/finanzasMock';
 import {
     FRECUENCIAS, MODOS_INTERES, TEXTO_MODO_INTERES, AYUDA_MODO_INTERES, LIMITES_CUOTAS,
-    deudasParaPlan, planActivoDe, primeraCuotaSugerida, proyectarPlan, validarPlan, crearPlan, CONFIG_MORA,
+    deudasParaPlan, planActivoDe, planIncumplidoDe, primeraCuotaSugerida, proyectarPlan, validarPlan, crearPlan, CONFIG_MORA,
 } from '../../constants/planesCuotasMock';
 
 const aIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -40,7 +40,9 @@ export default function CrearPlanCuotas() {
     const deptos = useMemo(() => DEPARTAMENTOS_ACTIVOS
         .map((d) => {
             const deudas = deudasParaPlan(d.id);
-            return { ...d, deudas, total: deudas.reduce((s, x) => s + x.pendiente, 0), conPlan: !!planActivoDe(d.id) };
+            // Un depto que incumplio un plan no puede sacar otro hasta pagar su deuda (se muestra bloqueado)
+            const incumplido = planIncumplidoDe(d.id);
+            return { ...d, deudas, total: deudas.reduce((s, x) => s + x.pendiente, 0), conPlan: !!planActivoDe(d.id), incumplido: incumplido?.id ?? null };
         })
         .filter((d) => d.total > 0 && !d.conPlan), []);
 
@@ -48,20 +50,24 @@ export default function CrearPlanCuotas() {
     const location = useLocation();
     const [deptoId, setDeptoId] = useState(() => {
         const pre = location.state?.deptoPrecargado;
-        return pre && deptos.some((d) => d.id === pre) ? pre : '';
+        return pre && deptos.some((d) => d.id === pre && !d.incumplido) ? pre : '';
     });
     const [modoInteres, setModoInteres] = useState(MODOS_INTERES.CONGELADO);
     const [frecuencia, setFrecuencia] = useState(FRECUENCIAS.MENSUAL);
     const [nCuotas, setNCuotas] = useState('3');
     const [primeraIso, setPrimeraIso] = useState(() => aIso(primeraCuotaSugerida(FRECUENCIAS.MENSUAL)));
     const [observacion, setObservacion] = useState('');
+    // Multa si incumple: se cobra si una cuota no se paga hasta su fecha (el plan se cancela)
+    const [multaActiva, setMultaActiva] = useState(false);
+    const [multaMonto, setMultaMonto] = useState('50');
     const [error, setError] = useState('');
 
     const depto = deptos.find((d) => d.id === deptoId) ?? null;
     const total = depto ? Math.round(depto.total * 100) / 100 : 0;
     const primera = deIso(primeraIso);
     const n = Number(nCuotas);
-    const errorForm = validarPlan({ depto: deptoId, nCuotas, primera, total });
+    const multa = multaActiva ? (Number(multaMonto) || -1) : 0;
+    const errorForm = validarPlan({ depto: deptoId, nCuotas, primera, total, multa });
 
     // Calendario con el interes estimado (con interes corriendo usa la regla de Configurar mora)
     const proyeccion = useMemo(() => (
@@ -78,7 +84,7 @@ export default function CrearPlanCuotas() {
     const confirmar = () => {
         if (errorForm) { setError(errorForm); return; }
         try {
-            const plan = crearPlan({ depto: deptoId, frecuencia, nCuotas: n, primera, modoInteres, observacion });
+            const plan = crearPlan({ depto: deptoId, frecuencia, nCuotas: n, primera, modoInteres, observacion, multa });
             navigate('/finanzas/pagos', {
                 state: {
                     tab: 'cuotas',
@@ -110,7 +116,10 @@ export default function CrearPlanCuotas() {
                         <Select fullWidth displayEmpty value={deptoId} onChange={(e) => { setDeptoId(e.target.value); setError(''); }}>
                             <MenuItem value=""><em>Seleccione un departamento</em></MenuItem>
                             {deptos.map((d) => (
-                                <MenuItem key={d.id} value={d.id}>Depto. {d.id} · {d.responsable} · debe {formatBs(d.total)}</MenuItem>
+                                <MenuItem key={d.id} value={d.id} disabled={!!d.incumplido}>
+                                    Depto. {d.id} · {d.responsable} · debe {formatBs(d.total)}
+                                    {d.incumplido ? ` · incumplio el plan ${d.incumplido}` : ''}
+                                </MenuItem>
                             ))}
                         </Select>
                     )}
@@ -121,7 +130,7 @@ export default function CrearPlanCuotas() {
                                 <TableHead>
                                     <TableRow sx={{ bgcolor: '#F1F5FA' }}>
                                         <TableCell><strong>Periodo</strong></TableCell>
-                                        <TableCell align="right" sx={soloPc}><strong>Saldo capital</strong></TableCell>
+                                        <TableCell align="right" sx={soloPc}><strong>Sin intereses</strong></TableCell>
                                         <TableCell align="right" sx={soloPc}><strong>Interes</strong></TableCell>
                                         <TableCell align="right"><strong>Deuda</strong></TableCell>
                                     </TableRow>
@@ -175,6 +184,24 @@ export default function CrearPlanCuotas() {
                             <TextField fullWidth type="date" value={primeraIso} onChange={(e) => setPrimeraIso(e.target.value)}
                                 slotProps={{ htmlInput: { min: aIso(new Date()) } }} />
                         </Box>
+                    </Box>
+
+                    <Box sx={{ border: '1px solid', borderColor: multaActiva ? '#D9534F' : '#CFDCEA', bgcolor: multaActiva ? '#FDF5F4' : 'transparent', borderRadius: 2, p: 1.5, mt: 2.5 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                            <Box>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>Multa si incumple</Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                    Si una cuota no se paga hasta su fecha, el plan se cancela y se suma esta multa a la deuda total (la multa no genera intereses).
+                                </Typography>
+                            </Box>
+                            <Switch checked={multaActiva} onChange={(e) => setMultaActiva(e.target.checked)}
+                                slotProps={{ input: { 'aria-label': 'Cobrar multa si incumple' } }} />
+                        </Box>
+                        {multaActiva && (
+                            <TextField type="number" value={multaMonto} onChange={(e) => setMultaMonto(e.target.value)}
+                                sx={{ mt: 1, maxWidth: 200 }} size="small"
+                                slotProps={{ input: { startAdornment: <InputAdornment position="start">Bs</InputAdornment> }, htmlInput: { min: 1, step: 1 } }} />
+                        )}
                     </Box>
 
                     <Typography variant="body2" sx={{ fontWeight: 700, mt: 2.5, mb: 0.5 }}>Observacion (opcional)</Typography>
@@ -238,6 +265,11 @@ export default function CrearPlanCuotas() {
                                 <Typography variant="body2" sx={{ fontWeight: 700 }}>Total a pagar</Typography>
                                 <Typography variant="h3" sx={{ fontWeight: 700, color: '#1F5F8B' }}>{formatBs(proyeccion.total)}</Typography>
                             </Box>
+                            {multa > 0 && (
+                                <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: '#B23B37', fontWeight: 600 }}>
+                                    Si incumple: se cancela el plan y se cobra una multa de {formatBs(multa)}.
+                                </Typography>
+                            )}
                             {corre && (
                                 <Box sx={{ bgcolor: '#F1F5FA', borderRadius: 2, p: 1.5, mt: 1.5 }}>
                                     <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>Regla de mora usada (Configurar mora)</Typography>
