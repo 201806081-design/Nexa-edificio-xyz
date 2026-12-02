@@ -14,6 +14,7 @@ import PercentIcon from '@mui/icons-material/Percent';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import SavingsIcon from '@mui/icons-material/Savings';
 import PaidIcon from '@mui/icons-material/Paid';
+import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { formatBs } from '../../constants/finanzasMock';
@@ -92,6 +93,9 @@ function computeMovimientos(deptoId, periodoFiltro) {
         .filter((p) => p.depto === deptoId)
         .map((p) => ({
             tipo: 'Pago',
+            // Que se pago: una expensa, una cuota de un plan o con el saldo a favor de un anticipo
+            concepto: p.planId ? 'Cuota de plan' : (p.medio === 'Crédito a favor' ? 'Pago con saldo a favor' : 'Pago de expensa'),
+            esCuota: !!p.planId,
             id: p.id,
             fecha: p.fecha,
             periodoAsociado: p.periodoAplicado,
@@ -104,6 +108,7 @@ function computeMovimientos(deptoId, periodoFiltro) {
         .filter((a) => a.depto === deptoId)
         .map((a) => ({
             tipo: 'Anticipo',
+            concepto: 'Anticipo',
             id: a.id,
             fecha: a.fecha,
             periodoAsociado: null,
@@ -177,11 +182,20 @@ function computeEstadoCuenta(deptoId, deptos, periodoFiltro) {
     };
 }
 
-const movimientoChipSx = (tipo) => (tipo === 'Pago'
-    ? { bgcolor: '#E4F4EE', color: '#2E9D78', fontWeight: 700 }
-    : { bgcolor: '#E4EEF5', color: '#1F5F8B', fontWeight: 700 });
+// Colores por concepto (paleta del sistema): expensa verde, cuota morado, anticipo azul, saldo a favor ambar
+const COLORES_CONCEPTO = {
+    'Pago de expensa': { bgcolor: '#E4F4EE', color: '#2E9D78' },
+    'Cuota de plan': { bgcolor: '#EFEAF8', color: '#8E6DD1' },
+    'Pago con saldo a favor': { bgcolor: '#FDF0D5', color: '#B6802A' },
+    Anticipo: { bgcolor: '#E4EEF5', color: '#1F5F8B' },
+};
+const movimientoChipSx = (concepto) => ({ ...(COLORES_CONCEPTO[concepto] || COLORES_CONCEPTO.Anticipo), fontWeight: 700, '& .MuiChip-icon': { color: 'inherit' } });
 
-const movimientoIcon = (tipo) => (tipo === 'Pago' ? <PaidIcon fontSize="small" /> : <AccountBalanceWalletIcon fontSize="small" />);
+const movimientoIcon = (m) => {
+    if (m.tipo === 'Anticipo') return <AccountBalanceWalletIcon fontSize="small" />;
+    if (m.esCuota) return <EventRepeatIcon fontSize="small" />;
+    return <PaidIcon fontSize="small" />;
+};
 
 // Label de estado segun el tipo de movimiento.
 // Pagos: 'Completo' / 'Parcial' (lo que ya usa el sistema).
@@ -189,11 +203,14 @@ const movimientoIcon = (tipo) => (tipo === 'Pago' ? <PaidIcon fontSize="small" /
 // que confunde con pagos parciales — un anticipo nunca es un "pago parcial" porque es
 // un adelanto, no una cuota insuficiente).
 const labelEstadoMovimiento = (m) => {
+    // Cuota de un plan: el pago de la cuota esta completo; "Completo" en el ultimo = plan terminado
+    if (m.esCuota) return m.estado === 'Completo' ? 'Plan completado' : 'Cuota pagada';
     if (m.tipo === 'Pago') return m.estado;
     if (m.estado === 'Parcial') return 'Con saldo a favor';
     return m.estado;
 };
 const chipEstadoMovimientoSx = (m) => {
+    if (m.esCuota) return { bgcolor: '#E4F4EE', color: '#2E9D78' };
     if (m.tipo === 'Pago') {
         return m.estado === 'Completo'
             ? { bgcolor: '#E4F4EE', color: '#2E9D78' }
@@ -457,8 +474,8 @@ export default function EstadoCuenta() {
                                         <TableRow key={`${m.tipo}-${m.id}`}>
                                             <TableCell>{m.fecha}</TableCell>
                                             <TableCell>
-                                                <Chip size="small" icon={movimientoIcon(m.tipo)} label={m.tipo}
-                                                    sx={movimientoChipSx(m.tipo)} />
+                                                <Chip size="small" icon={movimientoIcon(m)} label={m.concepto}
+                                                    sx={movimientoChipSx(m.concepto)} />
                                             </TableCell>
                                             <TableCell sx={{ color: 'primary.main', fontWeight: 600 }}>{m.id}</TableCell>
                                             <TableCell>{m.medio}</TableCell>

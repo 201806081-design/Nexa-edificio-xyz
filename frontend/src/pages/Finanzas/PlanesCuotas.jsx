@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
     Box, Typography, Paper, Button, Chip, Table, TableHead, TableBody, TableRow, TableCell,
-    Dialog, DialogTitle, DialogContent, DialogActions, Select, MenuItem, TextField, Alert, IconButton, Divider,
+    Dialog, DialogTitle, DialogContent, DialogActions, Select, MenuItem, TextField, Alert, IconButton, Divider, LinearProgress,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
@@ -105,7 +105,7 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                     La deuda acumulada se paga en cuotas. Las expensas nuevas de cada mes se pagan aparte en "Pagos de expensas".
                 </Typography>
                 <Box sx={{ overflowX: 'auto' }}>
-                    <Table size="small" sx={{ minWidth: 1000, '& td, & th': { whiteSpace: 'nowrap' } }}>
+                    <Table size="small" sx={{ minWidth: 940, '& td': { whiteSpace: 'nowrap', px: 1.5 }, '& th': { px: 1.5, lineHeight: 1.25 } }}>
                         <TableHead>
                             <TableRow sx={{ bgcolor: '#F1F5FA' }}>
                                 <TableCell><strong>Plan</strong></TableCell>
@@ -114,7 +114,8 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                 <TableCell><strong>Cuotas</strong></TableCell>
                                 <TableCell><strong>Interes</strong></TableCell>
                                 <TableCell><strong>Proxima cuota</strong></TableCell>
-                                <TableCell align="right"><strong>Saldo</strong></TableCell>
+                                <TableCell align="right"><strong>Total pagado</strong></TableCell>
+                                <TableCell align="right"><strong>Monto de la cuota</strong></TableCell>
                                 <TableCell><strong>Estado</strong></TableCell>
                                 <TableCell align="center"><strong>Accion</strong></TableCell>
                             </TableRow>
@@ -122,7 +123,7 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                         <TableBody>
                             {filas.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={9} align="center" sx={{ py: 4 }}>
+                                    <TableCell colSpan={10} align="center" sx={{ py: 4 }}>
                                         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Todavia no hay planes de cuotas.</Typography>
                                         <Button variant="outlined" onClick={onCrear}>Crear plan de cuotas</Button>
                                     </TableCell>
@@ -132,16 +133,27 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                     <TableCell sx={{ fontWeight: 600 }}>{f.plan.id}</TableCell>
                                     <TableCell>{f.plan.depto}<Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{f.plan.responsable}</Typography></TableCell>
                                     <TableCell align="right">{formatBs(f.plan.montoInicial)}</TableCell>
-                                    <TableCell>{f.pagadas} de {f.plan.nCuotas} · {f.plan.frecuencia.toLowerCase()}</TableCell>
+                                    <TableCell sx={{ minWidth: 110 }}>
+                                        <strong>{f.pagadas} de {f.plan.nCuotas}</strong>
+                                        <Typography variant="caption" color="text.secondary"> · {f.plan.frecuencia.toLowerCase()}</Typography>
+                                        <LinearProgress variant="determinate" value={(f.pagadas / f.plan.nCuotas) * 100}
+                                            sx={{ mt: 0.5, height: 5, borderRadius: 3, bgcolor: '#E4EEF5', '& .MuiLinearProgress-bar': { bgcolor: f.estado === 'Cancelado' ? '#D9534F' : '#2E9D78' } }} />
+                                    </TableCell>
                                     <TableCell>{f.plan.modoInteres === MODOS_INTERES.CONGELADO ? 'Congelado' : 'Corre'}</TableCell>
                                     <TableCell>
                                         {f.estado === 'Cancelado' ? (
-                                            <Typography variant="caption" sx={{ color: '#B23B37', fontWeight: 600 }}>Cuota {f.incumplida?.numero} no pagada (vencia el {f.limite})</Typography>
+                                            <Typography variant="caption" sx={{ color: '#B23B37', fontWeight: 600 }}>Cuota {f.incumplida?.numero} no pagada<br />vencia el {f.limite}</Typography>
                                         ) : f.proxima ? (
-                                            <>Cuota {f.proxima.numero} · {f.proxima.vence} · <strong>{formatBs(f.proxima.aPagar)}</strong></>
-                                        ) : '—'}
+                                            <>
+                                                <strong>Cuota {f.proxima.numero}</strong>
+                                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>vence el {f.proxima.vence}</Typography>
+                                            </>
+                                        ) : <Typography variant="caption" sx={{ color: '#2E9D78', fontWeight: 600 }}>Todas pagadas</Typography>}
                                     </TableCell>
-                                    <TableCell align="right" sx={{ fontWeight: 700, color: f.saldo > 0 ? '#D9534F' : 'text.secondary' }}>{formatBs(f.saldo)}</TableCell>
+                                    <TableCell align="right" sx={{ fontWeight: 700, color: f.pagadoTotal > 0 ? '#2E9D78' : 'text.secondary' }}>{formatBs(f.pagadoTotal)}</TableCell>
+                                    <TableCell align="right" sx={{ fontWeight: 700, color: f.estado === 'Activo' ? '#1F5F8B' : 'text.secondary' }}>
+                                        {formatBs(f.estado === 'Activo' && f.proxima ? f.proxima.aPagar : (f.plan.cuotas[0]?.monto ?? 0))}
+                                    </TableCell>
                                     <TableCell><ChipEstado estado={f.estadoVisible} /></TableCell>
                                     <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
                                         <Button size="small" onClick={() => setVerId(f.plan.id)}>Ver</Button>
