@@ -10,6 +10,9 @@ import MisPagos from '../pages/Finanzas/MisPagos';
 import Recibidos from '../pages/Comunicados/Recibidos';
 import Reservas from '../pages/Servicios/Reservas';
 import Incidentes from '../pages/Servicios/Incidentes';
+import Agenda from '../pages/Servicios/Agenda';
+import Mantenimiento from '../pages/Servicios/Mantenimiento';
+import PanelIndicadores from '../pages/Reportes/PanelIndicadores';
 import IrAComunicados from './IrAComunicados';
 import Dashboard from '../pages/Dashboard/Dashboard';
 import Usuarios from '../pages/Usuarios/Usuarios';
@@ -124,6 +127,9 @@ export default function AppRoutes() {
 
       <Route path="/reservas" element={<ProtectedRoute pantalla="reservas"><Reservas /></ProtectedRoute>} />
       <Route path="/incidentes" element={<ProtectedRoute pantalla="incidentes"><Incidentes /></ProtectedRoute>} />
+      <Route path="/agenda" element={<ProtectedRoute pantalla="agenda"><Agenda /></ProtectedRoute>} />
+      <Route path="/mantenimiento" element={<ProtectedRoute pantalla="mantenimiento"><Mantenimiento /></ProtectedRoute>} />
+      <Route path="/reportes/indicadores" element={<ProtectedRoute pantalla="reportes.indicadores"><PanelIndicadores /></ProtectedRoute>} />
 
       {/* HU-RE-01 Reportes financieros */}
       <Route path="/reportes" element={<ProtectedRoute pantalla="reportes.centro"><CentroReportes /></ProtectedRoute>} />

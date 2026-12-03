@@ -1,3 +1,6 @@
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
+import BuildIcon from '@mui/icons-material/Build';
+import InsightsIcon from '@mui/icons-material/Insights';
 import EventAvailableIcon from '@mui/icons-material/EventAvailable';
 import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
@@ -49,6 +52,9 @@ export const ICONO_PANTALLA = {
   'comunicados.enviados': <SendIcon />,
   'comunicados.recibidos': <CampaignIcon />,
   reservas: <EventAvailableIcon />,
+  agenda: <CalendarMonthIcon />,
+  mantenimiento: <BuildIcon />,
+  'reportes.indicadores': <InsightsIcon />,
   incidentes: <ReportProblemIcon />,
   'comunicados.borradores': <DraftsIcon />,
   'reportes.centro': <DashboardOutlinedIcon />,

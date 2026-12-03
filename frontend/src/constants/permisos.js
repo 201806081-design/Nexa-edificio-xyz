@@ -51,8 +51,11 @@ export const PANTALLAS = [
   { clave: 'comunicados.recibidos', nombre: 'Comunicados', grupo: 'Comunicados', ruta: '/comunicados/recibidos', descripcion: 'Comunicados recibidos por su departamento', soloRoles: ['Residente'] },
 
   { clave: 'reservas', nombre: 'Reservas de áreas', grupo: 'Edificio', ruta: '/reservas', descripcion: 'Areas comunes del edificio y sus reservas (el residente reserva; el administrador aprueba)' },
+  { clave: 'agenda', nombre: 'Agenda', grupo: 'Edificio', ruta: '/agenda', descripcion: 'Calendario: vencimientos, cuotas, reservas, mantenimientos y eventos (cada rol ve lo suyo)' },
+  { clave: 'mantenimiento', nombre: 'Mantenimiento e inventario', grupo: 'Edificio', ruta: '/mantenimiento', descripcion: 'Plan de mantenimiento de los equipos y control de bienes e insumos' },
   { clave: 'incidentes', nombre: 'Incidentes', grupo: 'Edificio', ruta: '/incidentes', descripcion: 'Problemas del edificio (el residente reporta; el administrador los asigna al personal y resuelve)' },
 
+  { clave: 'reportes.indicadores', nombre: 'Panel de indicadores', grupo: 'Reportes', ruta: '/reportes/indicadores', descripcion: 'Graficos de cobranza, morosidad, ingresos y gastos y pendientes de la operacion' },
   { clave: 'reportes.centro', nombre: 'Centro de reportes', grupo: 'Reportes', ruta: '/reportes', descripcion: 'Catalogo de reportes y exportaciones' },
   { clave: 'reportes.estadoFinanciero', nombre: 'Estado financiero', grupo: 'Reportes', ruta: '/reportes/estado-financiero', descripcion: 'Resultado, fondos y validacion de totales' },
   { clave: 'reportes.balanceMensual', nombre: 'Balance mensual', grupo: 'Reportes', ruta: '/reportes/balance-mensual', descripcion: 'El mes comparado con el anterior' },
@@ -90,7 +93,7 @@ export const PERMISOS_INICIALES = {
   // (pagan con QR y solicitan planes de cuotas desde Mis pagos)
   [ROLES.RESIDENTE]: [
     'inicio', 'finanzas.expensas', 'finanzas.estadoCuenta', 'finanzas.mora', 'finanzas.misPagos',
-    'comunicados.recibidos', 'reservas', 'incidentes',
+    'comunicados.recibidos', 'agenda', 'reservas', 'incidentes',
   ],
 };
 
