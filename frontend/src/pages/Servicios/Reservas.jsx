@@ -6,12 +6,16 @@ import {
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EventAvailableIcon from '@mui/icons-material/EventAvailable';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
+import Switch from '@mui/material/Switch';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { useAuth } from '../../hooks/useAuth';
 import { ROLES } from '../../constants/permisos';
 import { deptoDeUsuario } from '../../constants/usuariosMock';
 import {
-    AREAS_COMUNES, areaPorId, RESERVAS, reservasDe, ocupadosDelDia, validarReserva, crearReserva,
+    AREAS_COMUNES, areasActivas, areaPorId, guardarArea, eliminarArea, RESERVAS, reservasDe, ocupadosDelDia, validarReserva, crearReserva,
     aprobarReserva, rechazarReserva, cancelarReserva, isoATexto,
 } from '../../constants/serviciosMock';
 import { formatBs } from '../../constants/finanzasMock';
@@ -45,6 +49,21 @@ export default function Reservas() {
     const [motivo, setMotivo] = useState('');
     const [error, setError] = useState('');
     const [snack, setSnack] = useState(null);
+    // Areas comunes (las registra el administrador)
+    const [areaForm, setAreaForm] = useState(null);
+    const [errorArea, setErrorArea] = useState('');
+    const AREA_NUEVA = { nombre: '', descripcion: '', costo: 0, capacidad: 10, abre: '08:00', cierra: '22:00', maxHoras: 4, activa: true };
+    const guardarAreaForm = () => {
+        const err = guardarArea(areaForm);
+        if (err) { setErrorArea(err); return; }
+        setAreaForm(null);
+        aviso(areaForm.id ? 'Área actualizada.' : 'Área agregada: los residentes ya pueden reservarla.');
+    };
+    const quitarArea = (a) => {
+        const err = eliminarArea(a.id);
+        aviso(err || `${a.nombre} se quitó.`, err ? 'warning' : 'success');
+    };
+    const areasVisibles = esAdmin ? AREAS_COMUNES : areasActivas();
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const todas = useMemo(() => [...(esResidente ? reservasDe(miDepto) : RESERVAS)].sort(ordenar), [tick, esResidente, miDepto]);
@@ -53,7 +72,7 @@ export default function Reservas() {
 
     const aviso = (msg, sev = 'success') => { setSnack({ msg, sev }); setTick((t) => t + 1); };
     const nuevo = () => {
-        setForm({ area: AREAS_COMUNES[0].id, fecha: hoyIso(), desde: '18:00', hasta: '21:00', personas: 10, motivo: '' });
+        setForm({ area: areasActivas()[0]?.id ?? '', fecha: hoyIso(), desde: '18:00', hasta: '21:00', personas: 10, motivo: '' });
         setError('');
     };
     const upd = (cambios) => { setForm((f) => ({ ...f, ...cambios })); setError(''); };
@@ -80,15 +99,51 @@ export default function Reservas() {
             <Typography variant="h1" color="primary.main" sx={{ mb: 0.5 }}>{esResidente ? 'Mis reservas' : 'Reservas de áreas comunes'}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                 {esResidente
-                    ? `Reserva el salón, el parrillero o el gimnasio para el Depto. ${miDepto ?? '—'}. Las áreas con costo se cobran en tu expensa del mes.`
-                    : 'Aprueba o rechaza las reservas de los residentes. Las áreas con costo se cargan como gasto extra en la expensa del mes de la reserva.'}
+                    ? `Reserva un área común del edificio para el Depto. ${miDepto ?? '—'}.`
+                    : 'Registra las áreas comunes que tiene el edificio y revisa las reservas de los residentes.'}
             </Typography>
 
+            <Alert severity="info" icon={false} sx={{ bgcolor: '#E4EEF5', color: 'text.primary', mb: 2 }}>
+                <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>¿Cómo funciona?</Typography>
+                <Typography variant="body2">
+                    1. {esResidente ? 'Eliges el área, la fecha y el horario.' : 'El residente elige el área, la fecha y el horario.'} La reserva queda <strong>Pendiente</strong>.<br />
+                    2. La administración la <strong>aprueba</strong> o la <strong>rechaza</strong> con un motivo{esResidente ? ', y te avisa' : ''}.<br />
+                    3. Si el área tiene costo, se cobra junto con la <strong>expensa del mes</strong> de la reserva (como gasto extra).<br />
+                    No se puede reservar un horario ocupado ni con deuda vencida. {esResidente ? 'Puedes cancelar hasta el día de la reserva.' : ''}
+                </Typography>
+            </Alert>
+
             {/* Areas */}
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1, flexWrap: 'wrap' }}>
+                <Typography variant="body1" sx={{ fontWeight: 700 }}>Áreas comunes</Typography>
+                {esAdmin && (
+                    <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={() => { setAreaForm({ ...AREA_NUEVA }); setErrorArea(''); }}>
+                        Agregar área
+                    </Button>
+                )}
+            </Box>
+            {areasVisibles.length === 0 && (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                    {esAdmin
+                        ? 'Todavía no registraste áreas comunes. Agrega las que tenga el edificio (salón, parrillero, gimnasio...).'
+                        : 'El edificio todavía no tiene áreas comunes habilitadas para reservar.'}
+                </Alert>
+            )}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 2, mb: 2 }}>
-                {AREAS_COMUNES.map((a) => (
-                    <Paper key={a.id} sx={{ p: 2, borderRadius: 2 }}>
-                        <Typography variant="body1" sx={{ fontWeight: 700 }}>{a.nombre}</Typography>
+                {areasVisibles.map((a) => (
+                    <Paper key={a.id} sx={{ p: 2, borderRadius: 2, opacity: a.activa ? 1 : 0.6 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="body1" sx={{ fontWeight: 700, flex: 1 }}>{a.nombre}</Typography>
+                            {!a.activa && <Chip size="small" label="Desactivada" />}
+                            {esAdmin && (
+                                <>
+                                    <Button size="small" sx={{ minWidth: 0 }} aria-label={`Editar ${a.nombre}`}
+                                        onClick={() => { setAreaForm({ ...a }); setErrorArea(''); }}><EditOutlinedIcon fontSize="small" /></Button>
+                                    <Button size="small" color="error" sx={{ minWidth: 0 }} aria-label={`Quitar ${a.nombre}`}
+                                        onClick={() => quitarArea(a)}><DeleteOutlineIcon fontSize="small" /></Button>
+                                </>
+                            )}
+                        </Box>
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{a.descripcion}</Typography>
                         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1 }}>
                             <Chip size="small" label={a.costo > 0 ? formatBs(a.costo) : 'Sin costo'} sx={{ bgcolor: '#E4EEF5', color: '#1F5F8B', fontWeight: 600 }} />
@@ -108,7 +163,7 @@ export default function Reservas() {
                     ))}
                 </ToggleButtonGroup>
                 {esResidente && (
-                    <Button variant="contained" startIcon={<AddIcon />} onClick={nuevo} disabled={!miDepto}>Nueva reserva</Button>
+                    <Button variant="contained" startIcon={<AddIcon />} onClick={nuevo} disabled={!miDepto || areasActivas().length === 0}>Nueva reserva</Button>
                 )}
             </Box>
 
@@ -183,7 +238,7 @@ export default function Reservas() {
                             <Box>
                                 <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>Área</Typography>
                                 <Select fullWidth size="small" value={form.area} onChange={(e) => upd({ area: e.target.value })}>
-                                    {AREAS_COMUNES.map((a) => <MenuItem key={a.id} value={a.id}>{a.nombre} · {a.costo > 0 ? formatBs(a.costo) : 'sin costo'}</MenuItem>)}
+                                    {areasActivas().map((a) => <MenuItem key={a.id} value={a.id}>{a.nombre} · {a.costo > 0 ? formatBs(a.costo) : 'sin costo'}</MenuItem>)}
                                 </Select>
                                 {areaSel && (
                                     <Typography variant="caption" color="text.secondary">
@@ -216,6 +271,42 @@ export default function Reservas() {
                 <DialogActions>
                     <Button onClick={() => setForm(null)}>Cancelar</Button>
                     <Button variant="contained" onClick={guardar} disabled={!!errorForm}>Enviar reserva</Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* Area comun (administrador) */}
+            <Dialog open={!!areaForm} onClose={() => setAreaForm(null)} fullWidth maxWidth="sm">
+                <DialogTitle>{areaForm?.id ? `Editar ${areaForm.nombre}` : 'Agregar área común'}</DialogTitle>
+                <DialogContent dividers>
+                    {areaForm && (
+                        <Box sx={{ display: 'grid', gap: 2 }}>
+                            <TextField size="small" label="Nombre" placeholder="Ej.: Salón de eventos" value={areaForm.nombre}
+                                onChange={(e) => { setAreaForm({ ...areaForm, nombre: e.target.value }); setErrorArea(''); }} />
+                            <TextField size="small" label="Descripción (opcional)" placeholder="Qué incluye, reglas de uso" value={areaForm.descripcion}
+                                onChange={(e) => setAreaForm({ ...areaForm, descripcion: e.target.value })} />
+                            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' }, gap: 2 }}>
+                                <TextField size="small" type="number" label="Costo (Bs)" value={areaForm.costo} helperText="0 = sin costo"
+                                    onChange={(e) => { setAreaForm({ ...areaForm, costo: e.target.value }); setErrorArea(''); }} />
+                                <TextField size="small" type="number" label="Capacidad" value={areaForm.capacidad}
+                                    onChange={(e) => { setAreaForm({ ...areaForm, capacidad: e.target.value }); setErrorArea(''); }} />
+                                <TextField size="small" type="time" label="Abre" value={areaForm.abre} slotProps={{ inputLabel: { shrink: true } }}
+                                    onChange={(e) => { setAreaForm({ ...areaForm, abre: e.target.value }); setErrorArea(''); }} />
+                                <TextField size="small" type="time" label="Cierra" value={areaForm.cierra} slotProps={{ inputLabel: { shrink: true } }}
+                                    onChange={(e) => { setAreaForm({ ...areaForm, cierra: e.target.value }); setErrorArea(''); }} />
+                            </Box>
+                            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+                                <TextField size="small" type="number" label="Máx. horas por reserva" value={areaForm.maxHoras} sx={{ width: 200 }}
+                                    onChange={(e) => { setAreaForm({ ...areaForm, maxHoras: e.target.value }); setErrorArea(''); }} />
+                                <FormControlLabel control={<Switch checked={areaForm.activa !== false} onChange={(e) => setAreaForm({ ...areaForm, activa: e.target.checked })} />}
+                                    label={areaForm.activa !== false ? 'Disponible para reservar' : 'Desactivada'} />
+                            </Box>
+                            {errorArea && <Alert severity="error">{errorArea}</Alert>}
+                        </Box>
+                    )}
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setAreaForm(null)}>Cancelar</Button>
+                    <Button variant="contained" onClick={guardarAreaForm}>Guardar</Button>
                 </DialogActions>
             </Dialog>
 

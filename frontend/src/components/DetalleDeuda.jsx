@@ -6,6 +6,7 @@ import { EXPENSAS_MOCK, explicacionAgua } from '../constants/expensasMock';
 import { situacionExpensa, round2 } from '../constants/deudasMock';
 import { CONFIG_MORA, esMontoFijo, valorMora, textoMora } from '../constants/moraMock';
 import { formatBs } from '../constants/finanzasMock';
+import { pagoQrPendienteDe } from '../constants/pagosResidenteMock';
 
 const fecha = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 
@@ -116,6 +117,15 @@ export default function DetalleDeuda({ expensaId }) {
             {(d.planId || d.pagadoCuotas > 0) && (
                 <Linea etiqueta={`Cuotas del plan${d.planId ? ` ${d.planId}` : ''}`} valor={d.pagadoCuotas > 0 ? `− ${formatBs(d.pagadoCuotas)}` : '—'} color="#2E9D78" />
             )}
+            {(() => {
+                const qr = pagoQrPendienteDe(exp.depto);
+                const incluye = qr && (qr.concepto === 'Cuota' ? !!d.planId : (!qr.periodos?.length || qr.periodos.includes(exp.periodo)));
+                return incluye && d.pendiente > 0 ? (
+                    <Typography variant="caption" sx={{ display: 'block', color: '#1F5F8B', mb: 0.5 }}>
+                        Pago con QR {qr.id} de {formatBs(qr.monto)} por confirmar: se descuenta cuando la administración vea el depósito.
+                    </Typography>
+                ) : null;
+            })()}
             {d.multa > 0 && (
                 <Linea etiqueta={`Multa por incumplir el plan ${d.planTerminado?.id ?? ''} (no genera intereses)`} valor={`+ ${formatBs(d.multa)}`} color="#B23B37" />
             )}

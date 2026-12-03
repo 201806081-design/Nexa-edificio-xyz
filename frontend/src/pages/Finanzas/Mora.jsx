@@ -389,7 +389,9 @@ export default function Mora() {
                             {filas.length === 0 ? (
                                 <TableRow>
                                     <TableCell colSpan={columnas} align="center" sx={{ color: '#2E9D78', fontWeight: 600, py: 3 }}>
-                                        ✓ Sin deudas vencidas pendientes. Todas las moras fueron cubiertas.
+                                        {esResidente
+                                            ? '✓ No tienes deudas vencidas: estás al día. Aquí aparecerá una expensa si pasa su fecha de vencimiento sin pagarse.'
+                                            : '✓ Sin deudas vencidas pendientes. Todas las moras fueron cubiertas.'}
                                     </TableCell>
                                 </TableRow>
                             ) : filas.map((f) => (

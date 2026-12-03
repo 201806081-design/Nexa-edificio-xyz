@@ -6,6 +6,7 @@ import {
 } from '@mui/material';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import DetalleDeuda from '../../components/DetalleDeuda';
+import { pagoQrPendienteDe } from '../../constants/pagosResidenteMock';
 import SearchIcon from '@mui/icons-material/Search';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
@@ -405,6 +406,21 @@ export default function EstadoCuenta() {
                             />
                         )}
                     </Paper>
+
+                    {/* Pago con QR enviado por el residente que la administracion aun no confirmo:
+                        todavia no cuenta como pagado (no se vio el deposito en el banco) */}
+                    {pagoQrPendienteDe(seleccion) && (() => {
+                        const qr = pagoQrPendienteDe(seleccion);
+                        return (
+                            <Alert severity="info" sx={{ mb: 2 }}
+                                action={!esResidente && <Button color="inherit" size="small" onClick={() => navigate('/finanzas/pagos', { state: { tab: 'porConfirmar' } })}>Revisar</Button>}>
+                                Pago con QR <strong>{qr.id}</strong> de <strong>{formatBs(qr.monto)}</strong> ({qr.fecha}) <strong>por confirmar</strong>.
+                                {esResidente
+                                    ? ' Se verá en "Pagado" cuando la administración confirme el depósito en el banco.'
+                                    : ' Confírmalo en Pagos › Por confirmar cuando veas el depósito: recién ahí se descuenta de la deuda.'}
+                            </Alert>
+                        );
+                    })()}
 
                     {/* Aviso: si el periodo seleccionado es el mes en curso y aun no hay expensa */}
                     {consultado.sinExpensaDelMes && (

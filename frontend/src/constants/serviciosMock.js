@@ -13,17 +13,25 @@
 //    - El residente puede cancelar mientras no haya pasado la fecha; si ya estaba
 //      aprobada y tenia costo, el cargo se quita (si la expensa aun no se genero).
 //
+//    - Las areas las registra el administrador (las que tenga el edificio): nombre,
+//      costo, horario, capacidad. Se pueden desactivar o quitar.
+//
 //  INCIDENTES
-//    - El residente reporta: categoria, ubicacion, descripcion y foto opcional.
-//    - El administrador lo asigna a un empleado de Personal y cambia el estado
-//      (Reportado -> En proceso -> Resuelto) dejando una nota. Cada cambio queda
-//      en el historial y se le avisa al residente.
+//    - El residente (o el administrador) reporta: categoria, ubicacion, descripcion,
+//      urgencia, foto opcional y A QUIEN AVISAR:
+//        Solo administracion (defecto, privado) | Todo el edificio | Un piso | Deptos elegidos
+//      Los deptos avisados lo ven (solo lectura) y reciben cada actualizacion; los
+//      demas no lo ven.
+//    - Estados: Reportado (nuevo, nadie lo atiende) -> En proceso (asignado a un
+//      empleado de Personal que lo esta atendiendo) -> Resuelto (con una nota de como
+//      se soluciono). Cada cambio queda en el historial y se avisa a quien reporto y
+//      a los deptos avisados.
 //
 //  Datos en memoria (como los demas mocks). PENDIENTE BACKEND: /reservas, /incidentes.
 // ============================================================
 
 import { morosos } from './deudasMock';
-import { responsableDe, numerosDepto } from './edificioMock';
+import { responsableDe, numerosDepto, deptoPorNumero } from './edificioMock';
 import { EMPLEADOS_MOCK } from './personalMock';
 import { registrarCargoExtra, CARGOS_EXTRA_PENDIENTES, EXPENSAS_MOCK } from './expensasMock';
 import { pushNotificacion } from './notificacionesMock';
@@ -46,12 +54,45 @@ const periodoDeIso = (iso) => { const d = isoADate(iso); return `${MESES[d.getMo
 // ------------------------------------------------------------
 //  AREAS COMUNES
 // ------------------------------------------------------------
+// Ejemplos de prueba: el administrador las edita, desactiva o quita segun lo que
+// tenga el edificio (Reservas > Áreas comunes).
 export const AREAS_COMUNES = [
-    { id: 'salon', nombre: 'Salón de eventos', capacidad: 40, costo: 150, abre: '08:00', cierra: '23:00', maxHoras: 6, descripcion: 'Mesas, sillas y cocina pequeña. Se entrega limpio.' },
-    { id: 'parrillero', nombre: 'Parrillero (terraza)', capacidad: 15, costo: 50, abre: '10:00', cierra: '22:00', maxHoras: 5, descripcion: 'Parrilla, mesón y lavaplatos en la terraza.' },
-    { id: 'gimnasio', nombre: 'Gimnasio', capacidad: 6, costo: 0, abre: '06:00', cierra: '22:00', maxHoras: 2, descripcion: 'Sin costo. Máximo 2 horas por reserva.' },
+    { id: 'AR-0001', nombre: 'Salón de eventos', capacidad: 40, costo: 150, abre: '08:00', cierra: '23:00', maxHoras: 6, descripcion: 'Mesas, sillas y cocina pequeña. Se entrega limpio.', activa: true },
+    { id: 'AR-0002', nombre: 'Parrillero (terraza)', capacidad: 15, costo: 50, abre: '10:00', cierra: '22:00', maxHoras: 5, descripcion: 'Parrilla, mesón y lavaplatos en la terraza.', activa: true },
+    { id: 'AR-0003', nombre: 'Gimnasio', capacidad: 6, costo: 0, abre: '06:00', cierra: '22:00', maxHoras: 2, descripcion: 'Sin costo.', activa: true },
 ];
 export const areaPorId = (id) => AREAS_COMUNES.find((a) => a.id === id) ?? null;
+export const areasActivas = () => AREAS_COMUNES.filter((a) => a.activa);
+
+// Guarda un area (nueva si no trae id). Devuelve un mensaje de error o null.
+export const guardarArea = (datos) => {
+    const nombre = String(datos.nombre || '').trim();
+    if (!nombre) return 'Escribe el nombre del área.';
+    if (AREAS_COMUNES.some((a) => a.id !== datos.id && a.nombre.toLowerCase() === nombre.toLowerCase())) return 'Ya existe un área con ese nombre.';
+    if (!(Number(datos.capacidad) > 0)) return 'La capacidad debe ser mayor a 0.';
+    if (Number(datos.costo) < 0) return 'El costo no puede ser negativo.';
+    if (!datos.abre || !datos.cierra || aMin(datos.cierra) <= aMin(datos.abre)) return 'Revisa el horario: la hora de cierre debe ser después de la apertura.';
+    if (!(Number(datos.maxHoras) > 0)) return 'Las horas máximas por reserva deben ser mayores a 0.';
+    const limpio = {
+        nombre, descripcion: String(datos.descripcion || '').trim(), capacidad: Number(datos.capacidad),
+        costo: Math.round((Number(datos.costo) || 0) * 100) / 100, abre: datos.abre, cierra: datos.cierra,
+        maxHoras: Number(datos.maxHoras), activa: datos.activa !== false,
+    };
+    const existente = datos.id ? areaPorId(datos.id) : null;
+    if (existente) Object.assign(existente, limpio);
+    else AREAS_COMUNES.push({ id: siguiente(AREAS_COMUNES, 'AR'), ...limpio });
+    return null;
+};
+
+// Quita un area. Si tiene reservas pendientes o aprobadas a futuro, no se puede: se desactiva.
+export const eliminarArea = (id, hoy = new Date()) => {
+    const inicioHoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    const futuras = RESERVAS.filter((r) => r.area === id && ['Pendiente', 'Aprobada'].includes(r.estado) && isoADate(r.fecha) >= inicioHoy);
+    if (futuras.length) return `Tiene ${futuras.length} reserva(s) por venir: cancélalas o desactiva el área.`;
+    const i = AREAS_COMUNES.findIndex((a) => a.id === id);
+    if (i >= 0) AREAS_COMUNES.splice(i, 1);
+    return null;
+};
 
 // ------------------------------------------------------------
 //  RESERVAS
@@ -60,8 +101,8 @@ export const areaPorId = (id) => AREAS_COMUNES.find((a) => a.id === id) ?? null;
 //   estado: 'Pendiente' | 'Aprobada' | 'Rechazada' | 'Cancelada', motivoRechazo,
 //   creada, revisada, cargoGrupo }
 export const RESERVAS = [
-    { id: 'RS-0001', area: 'salon', fecha: '2026-12-19', desde: '18:00', hasta: '23:00', depto: '201', solicitante: responsableDe('201'), personas: 30, motivo: 'Cumpleaños', costo: 150, estado: 'Aprobada', motivoRechazo: '', creada: '25/11/2026 10:12', revisada: '25/11/2026 15:40', cargoGrupo: null },
-    { id: 'RS-0002', area: 'parrillero', fecha: '2026-12-13', desde: '12:00', hasta: '16:00', depto: '301', solicitante: responsableDe('301'), personas: 10, motivo: 'Almuerzo familiar', costo: 50, estado: 'Pendiente', motivoRechazo: '', creada: '01/12/2026 09:05', revisada: null, cargoGrupo: null },
+    { id: 'RS-0001', area: 'AR-0001', fecha: '2026-12-19', desde: '18:00', hasta: '23:00', depto: '201', solicitante: responsableDe('201'), personas: 30, motivo: 'Cumpleaños', costo: 150, estado: 'Aprobada', motivoRechazo: '', creada: '25/11/2026 10:12', revisada: '25/11/2026 15:40', cargoGrupo: null },
+    { id: 'RS-0002', area: 'AR-0002', fecha: '2026-12-13', desde: '12:00', hasta: '16:00', depto: '301', solicitante: responsableDe('301'), personas: 10, motivo: 'Almuerzo familiar', costo: 50, estado: 'Pendiente', motivoRechazo: '', creada: '01/12/2026 09:05', revisada: null, cargoGrupo: null },
 ];
 
 export const ESTADOS_RESERVA = ['Pendiente', 'Aprobada', 'Rechazada', 'Cancelada'];
@@ -78,6 +119,7 @@ export const ocupadosDelDia = (area, fecha) => RESERVAS
 export const validarReserva = ({ area, fecha, desde, hasta, depto, personas }, hoy = new Date()) => {
     const a = areaPorId(area);
     if (!a) return 'Elige un área.';
+    if (!a.activa) return `${a.nombre} no está disponible para reservas.`;
     if (!fecha) return 'Elige la fecha.';
     const inicioHoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
     if (isoADate(fecha) < inicioHoy) return 'La fecha no puede ser anterior a hoy.';
@@ -174,12 +216,47 @@ export const ESTADOS_INCIDENTE = ['Reportado', 'En proceso', 'Resuelto'];
 export const PRIORIDADES_INCIDENTE = ['Baja', 'Media', 'Alta'];
 
 // { id, fecha, depto, reportadoPor, categoria, ubicacion, descripcion, prioridad, foto: { name, url } | null,
+//   avisar: { tipo: 'admin' | 'todos' | 'piso' | 'deptos', piso, deptos }, deptosAvisados: null (todos) | ['101', ...],
 //   estado, asignadoA (id de empleado), historial: [{ fecha, estado, nota, por }] }
+
+// A quien se avisa de un incidente
+export const OPCIONES_AVISO = [
+    { id: 'admin', nombre: 'Solo a la administración', ayuda: 'Privado: solo lo ven la administración y quien lo reporta.' },
+    { id: 'todos', nombre: 'A todo el edificio', ayuda: 'Todos los departamentos lo ven y reciben las actualizaciones.' },
+    { id: 'piso', nombre: 'A un piso', ayuda: 'Solo los departamentos de ese piso.' },
+    { id: 'deptos', nombre: 'A departamentos elegidos', ayuda: 'Solo los departamentos que marques.' },
+];
+export const PISOS = () => [...new Set(numerosDepto().map((n) => String(deptoPorNumero(n)?.piso ?? String(n).charAt(0))))].sort();
+const deptosDelPiso = (piso) => numerosDepto().filter((n) => String(deptoPorNumero(n)?.piso ?? String(n).charAt(0)) === String(piso));
+
+// null = todo el edificio; [] = nadie mas que quien reporta
+const resolverAviso = (avisar = { tipo: 'admin' }) => {
+    if (avisar.tipo === 'todos') return null;
+    if (avisar.tipo === 'piso') return deptosDelPiso(avisar.piso);
+    if (avisar.tipo === 'deptos') return (avisar.deptos || []).map(String);
+    return [];
+};
+export const textoAviso = (inc) => {
+    const a = inc.avisar || { tipo: 'admin' };
+    if (a.tipo === 'todos') return 'Todo el edificio';
+    if (a.tipo === 'piso') return `Piso ${a.piso}`;
+    if (a.tipo === 'deptos') return `Deptos ${(a.deptos || []).join(', ')}`;
+    return 'Solo administración';
+};
+// ¿Este depto puede ver el incidente? (lo reporto o se le aviso)
+export const incidenteVisiblePara = (inc, depto) => inc.depto === String(depto)
+    || inc.deptosAvisados === null || (inc.deptosAvisados || []).includes(String(depto));
+// Deptos a notificar: quien reporto + los avisados
+const deptosANotificar = (inc) => {
+    if (inc.deptosAvisados === null) return null;
+    return [...new Set([inc.depto, ...(inc.deptosAvisados || [])].filter(Boolean))];
+};
 export const INCIDENTES = [
     {
         id: 'IN-0001', fecha: '28/11/2026 19:30', depto: '102', reportadoPor: responsableDe('102'),
         categoria: 'Plomería', ubicacion: 'Baño del depto 102', descripcion: 'Filtración de agua desde el techo del baño, parece venir del depto de arriba.',
-        prioridad: 'Alta', foto: null, estado: 'En proceso', asignadoA: 'EM-002',
+        prioridad: 'Alta', foto: null, avisar: { tipo: 'deptos', deptos: ['202'] }, deptosAvisados: ['202'],
+        estado: 'En proceso', asignadoA: 'EM-002',
         historial: [
             { fecha: '28/11/2026 19:30', estado: 'Reportado', nota: 'Reporte del residente', por: responsableDe('102') },
             { fecha: '29/11/2026 08:10', estado: 'En proceso', nota: 'Se revisará la cañería del 202 el lunes.', por: 'Administrador' },
@@ -189,10 +266,12 @@ export const INCIDENTES = [
 
 export const empleadosActivos = () => EMPLEADOS_MOCK.filter((e) => e.estado === 'Activo');
 export const nombreEmpleado = (id) => EMPLEADOS_MOCK.find((e) => e.id === id)?.nombre ?? '';
-export const incidentesDe = (depto) => INCIDENTES.filter((i) => i.depto === String(depto));
+export const incidentesDe = (depto) => INCIDENTES.filter((i) => incidenteVisiblePara(i, depto));
 
-export const reportarIncidente = ({ depto, categoria, ubicacion, descripcion, prioridad = 'Media', foto = null, reportadoPor = '' }) => {
+export const reportarIncidente = ({ depto, categoria, ubicacion, descripcion, prioridad = 'Media', foto = null, reportadoPor = '', avisar = { tipo: 'admin' } }) => {
     if (!categoria) throw new Error('Elige la categoría.');
+    if (avisar.tipo === 'piso' && !avisar.piso) throw new Error('Elige el piso al que avisar.');
+    if (avisar.tipo === 'deptos' && !(avisar.deptos || []).length) throw new Error('Marca al menos un departamento.');
     if (!String(ubicacion || '').trim()) throw new Error('Indica dónde ocurre.');
     if (String(descripcion || '').trim().length < 10) throw new Error('Describe el problema (al menos 10 caracteres).');
     const fecha = ahoraTexto();
@@ -201,10 +280,21 @@ export const reportarIncidente = ({ depto, categoria, ubicacion, descripcion, pr
         id: siguiente(INCIDENTES, 'IN'), fecha, depto: depto ? String(depto) : '', reportadoPor: quien,
         categoria, ubicacion: ubicacion.trim(), descripcion: descripcion.trim(), prioridad,
         foto: foto ? { name: foto.name, url: URL.createObjectURL(foto) } : null,
+        avisar, deptosAvisados: resolverAviso(avisar),
         estado: 'Reportado', asignadoA: null,
         historial: [{ fecha, estado: 'Reportado', nota: 'Reporte inicial', por: quien }],
     };
     INCIDENTES.unshift(inc);
+    // Los deptos avisados (sin contar a quien reporto) reciben el aviso
+    const otros = deptosANotificar(inc);
+    const avisados = otros === null ? null : otros.filter((d) => d !== inc.depto);
+    if (avisados === null || avisados.length) {
+        pushNotificacion({
+            titulo: `Aviso de incidente: ${categoria}`,
+            mensaje: `${inc.ubicacion}: ${inc.descripcion.slice(0, 100)}`,
+            tipo: 'sistema', paraRoles: ['Residente'], paraDeptos: avisados, ruta: '/incidentes',
+        });
+    }
     pushNotificacion({
         titulo: `Incidente nuevo${depto ? ` · Depto ${depto}` : ''}: ${categoria}`,
         mensaje: `${inc.ubicacion}: ${inc.descripcion.slice(0, 100)}`,
@@ -227,11 +317,13 @@ export const actualizarIncidente = (id, { estado, asignadoA, nota = '', por = 'A
     if (cambioEstado) inc.estado = estado;
     if (!cambioEstado && cambios.length === 0 && !String(nota).trim()) throw new Error('No hay cambios para guardar.');
     inc.historial.push({ fecha: ahoraTexto(), estado: inc.estado, nota: [...cambios, String(nota).trim()].filter(Boolean).join('. '), por });
-    if (inc.depto) {
+    // Se avisa a quien reporto y a los deptos avisados
+    const deptos = deptosANotificar(inc);
+    if (deptos === null || deptos.length) {
         pushNotificacion({
-            titulo: `Tu incidente ${inc.id}: ${inc.estado}`,
+            titulo: `Incidente ${inc.id} (${inc.categoria}): ${inc.estado}`,
             mensaje: [...cambios, String(nota).trim()].filter(Boolean).join('. ') || `Estado: ${inc.estado}`,
-            tipo: 'sistema', paraRoles: ['Residente'], paraDeptos: [inc.depto], ruta: '/incidentes',
+            tipo: 'sistema', paraRoles: ['Residente'], paraDeptos: deptos, ruta: '/incidentes',
         });
     }
 };

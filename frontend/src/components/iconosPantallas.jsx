@@ -64,5 +64,4 @@ export const ICONO_GRUPO = {
   Personal: <WorkIcon />,
   Comunicados: <CampaignIcon />,
   Reportes: <AssessmentIcon />,
-  Servicios: <EventAvailableIcon />,
 };
