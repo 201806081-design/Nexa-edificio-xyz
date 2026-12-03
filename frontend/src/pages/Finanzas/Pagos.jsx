@@ -17,6 +17,8 @@ import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import { useLocation, useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import PlanesCuotas from './PlanesCuotas';
+import PorConfirmar from './PorConfirmar';
+import { pagosPorConfirmar, solicitudesPendientes } from '../../constants/pagosResidenteMock';
 import {
     ESTADOS_PAGO, DEPARTAMENTOS_PAGO, PAGOS_MOCK,
     HISTORIAL_ANTICIPOS, totalPago,
@@ -172,6 +174,8 @@ export default function Pagos() {
     const location = useLocation();
     // Se puede abrir en una pestaña (ej. al volver de Crear plan de cuotas)
     const [tab, setTab] = useState(() => location.state?.tab || 'expensas');
+    // Pagos con QR y solicitudes de plan que enviaron los residentes y esperan revision
+    const porRevisar = pagosPorConfirmar().length + solicitudesPendientes().length;
 
     // Periodos: mes en curso + meses cerrados (los pagos de hoy deben verse). Fuente unica: periodos.js
     const [tick, setTick] = useState(0);
@@ -312,8 +316,17 @@ export default function Pagos() {
                     <ToggleButton value="expensas">Pagos de expensas</ToggleButton>
                     <ToggleButton value="anticipados">Pagos anticipados</ToggleButton>
                     <ToggleButton value="cuotas">Planes de cuotas</ToggleButton>
+                    <ToggleButton value="porConfirmar">
+                        Por confirmar{porRevisar > 0 && (
+                            <Chip size="small" label={porRevisar} sx={{ ml: 1, height: 18, bgcolor: '#D9534F', color: '#fff', fontWeight: 700 }} />
+                        )}
+                    </ToggleButton>
                 </ToggleButtonGroup>
             </Paper>
+
+            {tab === 'porConfirmar' && (
+                <PorConfirmar onCambio={(msg, sev) => { setSnack({ open: true, msg, sev }); setTick((t) => t + 1); }} />
+            )}
 
             {tab === 'expensas' && (
                 <Box>

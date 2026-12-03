@@ -29,7 +29,10 @@ import {
     explicacionAgua,
 } from '../../constants/expensasMock';
 import { formatBs } from '../../constants/finanzasMock';
-import { estadoVisibleExpensa, situacionExpensa, edicionExpensa } from '../../constants/deudasMock';
+import { estadoVisibleExpensa, situacionExpensa, edicionExpensa, periodoKey } from '../../constants/deudasMock';
+import { useAuth } from '../../hooks/useAuth';
+import { ROLES } from '../../constants/permisos';
+import { deptoDeUsuario } from '../../constants/usuariosMock';
 import { aplicarCreditoAutomatico } from '../../constants/creditosMock';
 
 const PAGE_SIZE = 10;
@@ -37,6 +40,10 @@ const PAGE_SIZE = 10;
 export default function Expensas() {
     const navigate = useNavigate();
     const location = useLocation();
+    // Residente (copropietario o inquilino): solo ve las expensas de su depto, en modo lectura
+    const { user } = useAuth();
+    const esResidente = user?.rol === ROLES.RESIDENTE;
+    const miDepto = esResidente ? (user?.depto ?? deptoDeUsuario(user)) : null;
 
     // Periodos dinamicos (igual que Personal): solo meses ya cerrados.
     const [tick, setTick] = useState(0);
@@ -284,12 +291,17 @@ export default function Expensas() {
         { label: 'Pagado', valor: formatBs(kpis.pagado), nota: 'Cobrado del periodo', icon: <TaskAltIcon />, color: '#2E9D78', bg: '#E4F4EE' },
     ];
 
-    const filas = useMemo(() => EXPENSAS_MOCK.filter((e) =>
+    const filas = useMemo(() => (esResidente
+        // Residente: todas las expensas de su depto, de la mas reciente a la mas antigua
+        ? EXPENSAS_MOCK
+            .filter((e) => e.depto === miDepto && (estado === 'Todos' || estadoVisibleExpensa(e) === estado))
+            .sort((a, b) => periodoKey(b.periodo) - periodoKey(a.periodo))
+        : EXPENSAS_MOCK.filter((e) =>
         e.periodo === periodo &&
         (departamento === 'Todos' || e.depto === departamento) &&
         (estado === 'Todos' || estadoVisibleExpensa(e) === estado) &&
         (e.depto + e.responsable).toLowerCase().includes(busqueda.toLowerCase())
-    ), [periodo, departamento, estado, busqueda, tick]);
+    )), [periodo, departamento, estado, busqueda, tick, esResidente, miDepto]);
 
     const visibles = filas.slice(0, limite);
     const hayMas = filas.length > limite;
@@ -299,10 +311,21 @@ export default function Expensas() {
     return (
         <DashboardLayout>
             {/* Header */}
-            <Typography variant="h1" color="primary.main" sx={{ mb: 0.5 }}>Expensas mensuales</Typography>
+            <Typography variant="h1" color="primary.main" sx={{ mb: 0.5 }}>{esResidente ? 'Mis expensas' : 'Expensas mensuales'}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Consulta y gestiona las expensas de los departamentos.
+                {esResidente
+                    ? `Expensas del Depto. ${miDepto ?? '—'}: qué incluye cada mes y cuánto debes hoy.`
+                    : 'Consulta y gestiona las expensas de los departamentos.'}
             </Typography>
+            {esResidente && (
+                <Box sx={{ display: 'flex', justifyContent: { xs: 'stretch', md: 'flex-end' }, mb: 2 }}>
+                    <Button variant="contained" startIcon={<PaidIcon />} onClick={() => navigate('/finanzas/mis-pagos')}
+                        sx={{ width: { xs: '100%', md: 'auto' } }}>
+                        Pagar con QR
+                    </Button>
+                </Box>
+            )}
+            {!esResidente && (<>
 
             {/* Aviso: el mes en curso todavia no esta disponible */}
             <Alert severity="info" icon={false} sx={{ bgcolor: '#E4EEF5', color: 'text.primary', mb: 2 }}>
@@ -346,8 +369,11 @@ export default function Expensas() {
                 ))}
             </Box>
 
+            </>)}
+
             {/* Filtros */}
             <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'flex-end', mb: 3 }}>
+                {!esResidente && (<>
                 <Box sx={{ flex: 2, minWidth: 200 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>Buscar</Typography>
                     <TextField fullWidth placeholder="Departamento o responsable" value={busqueda}
@@ -366,6 +392,7 @@ export default function Expensas() {
                         {DEPARTAMENTOS_FILTRO.map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
                     </Select>
                 </Box>
+                </>)}
                 <Box sx={{ flex: 1, minWidth: 150 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>Estado</Typography>
                     <Select fullWidth value={estado} onChange={(e) => { setEstado(e.target.value); setLimite(PAGE_SIZE); }}>
@@ -384,7 +411,7 @@ export default function Expensas() {
                     <Table size="small" sx={{ minWidth: 1080 }}>
                         <TableHead>
                             <TableRow sx={{ bgcolor: '#F1F5FA' }}>
-                                <TableCell><strong>Departamento</strong></TableCell>
+                                <TableCell><strong>{esResidente ? 'Periodo' : 'Departamento'}</strong></TableCell>
                                 <TableCell><strong>Tipo</strong></TableCell>
                                 <TableCell><strong>Responsable</strong></TableCell>
                                 <TableCell align="right"><strong>Expensa base</strong></TableCell>
@@ -404,7 +431,7 @@ export default function Expensas() {
                             {visibles.length === 0 ? (
                                 <TableRow>
                                     <TableCell colSpan={10} align="center" sx={{ color: 'text.secondary', py: 3 }}>
-                                        No hay expensas para {periodo}. Genera para empezar.
+                                        {esResidente ? "Todavía no hay expensas de tu departamento." : `No hay expensas para ${periodo}. Genera para empezar.`}
                                     </TableCell>
                                 </TableRow>
                             ) : visibles.map((r) => {
@@ -415,7 +442,7 @@ export default function Expensas() {
                                 const conRecargo = !!deuda && deuda.interes + deuda.multa > 0.005;
                                 return (
                                     <TableRow key={r.id} sx={pendiente ? { bgcolor: '#FFF9EB' } : {}}>
-                                        <TableCell sx={{ fontWeight: 600 }}>Depto. {r.depto}</TableCell>
+                                        <TableCell sx={{ fontWeight: 600 }}>{esResidente ? r.periodo : `Depto. ${r.depto}`}</TableCell>
                                         <TableCell>
                                             <Chip label={`Tipo ${r.tipo}`} size="small"
                                                 sx={{ bgcolor: '#E4EEF5', color: '#1F5F8B', fontWeight: 600, height: 20 }} />
@@ -440,7 +467,11 @@ export default function Expensas() {
                                         </TableCell>
                                         <TableCell><Chip label={estadoVisibleExpensa(r)} size="small" sx={estadoChipSx(estadoVisibleExpensa(r))} /></TableCell>
                                         <TableCell align="center">
-                                            {pendiente ? (
+                                            {pendiente && esResidente ? (
+                                                <Tooltip title="La administración todavía no registró el agua">
+                                                    <Typography variant="caption" color="text.secondary">Sin agua</Typography>
+                                                </Tooltip>
+                                            ) : pendiente ? (
                                                 <Tooltip title="Registrar agua">
                                                     <Button size="small" variant="contained" startIcon={<OpacityIcon />}
                                                         onClick={() => abrirAgua(r)}
@@ -498,27 +529,33 @@ export default function Expensas() {
                     <VisibilityOutlinedIcon fontSize="small" sx={{ mr: 1, color: '#1F5F8B' }} />
                     Ver detalle
                 </MenuItem>
-                {filaSel?.estado !== 'Pagada' && edicionFila.puede && (
+                {!esResidente && filaSel?.estado !== 'Pagada' && edicionFila.puede && (
                     <MenuItem onClick={() => abrirAgua(filaSel)}>
                         <OpacityIcon fontSize="small" sx={{ mr: 1, color: '#1F5F8B' }} />
                         Editar agua
                     </MenuItem>
                 )}
-                {filaSel?.estado !== 'Pagada' && edicionFila.puede && (
+                {!esResidente && filaSel?.estado !== 'Pagada' && edicionFila.puede && (
                     <MenuItem onClick={abrirExtras}>
                         <LocalOfferIcon fontSize="small" sx={{ mr: 1, color: '#B6802A' }} />
                         Editar gastos extras
                     </MenuItem>
                 )}
                 {/* Agua y extras se editan solo sin pagos y hasta la fecha de vencimiento */}
-                {filaSel?.estado !== 'Pagada' && !edicionFila.puede && (
+                {!esResidente && filaSel?.estado !== 'Pagada' && !edicionFila.puede && (
                     <MenuItem disabled sx={{ whiteSpace: 'normal', maxWidth: 280, '&.Mui-disabled': { opacity: 1 } }}>
                         <Typography variant="caption" color="text.secondary">
                             <strong>Agua y gastos extras bloqueados.</strong> {edicionFila.motivo}
                         </Typography>
                     </MenuItem>
                 )}
-                {filaSel?.estado === 'Lista' && (
+                {esResidente && filaSel?.estado !== 'Pagada' && (
+                    <MenuItem onClick={() => { cerrarMenu(); navigate('/finanzas/mis-pagos'); }}>
+                        <PaidIcon fontSize="small" sx={{ mr: 1, color: '#2E9D78' }} />
+                        Pagar con QR
+                    </MenuItem>
+                )}
+                {!esResidente && filaSel?.estado === 'Lista' && (
                     <MenuItem onClick={irARegistrarPago}>
                         <PaidIcon fontSize="small" sx={{ mr: 1, color: '#2E9D78' }} />
                         Registrar pago

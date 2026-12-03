@@ -34,7 +34,16 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
-  const value = { user, login, logout, autenticado: !!user };
+  // Actualiza datos del usuario en sesion (ej. despues de cambiar la contraseña inicial)
+  const actualizarUsuario = (cambios) => {
+    setUser((u) => {
+      const nuevo = { ...u, ...cambios };
+      localStorage.setItem('user', JSON.stringify(nuevo));
+      return nuevo;
+    });
+  };
+
+  const value = { user, login, logout, actualizarUsuario, autenticado: !!user };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

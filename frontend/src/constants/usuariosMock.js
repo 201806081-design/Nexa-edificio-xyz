@@ -84,6 +84,8 @@ export const crearUsuario = ({ nombres, apellidos, email = '', celular = '', rol
         nombre: `${nombres} ${apellidos}`.trim(),
         email, celular, rol, empleadoId, personaId,
         activo: true, enBackend: false, password: PASSWORD_INICIAL,
+        // Con la contraseña inicial (1234) debe cambiarla al entrar por primera vez
+        debeCambiarPassword: true,
     };
     USUARIOS_MOCK.push(usuario);
     return { usuario, password: PASSWORD_INICIAL };
@@ -97,6 +99,34 @@ export const crearCuentaResidente = (persona) => crearUsuario({
 
 // Los copropietarios e inquilinos del mock ya tienen su cuenta
 PERSONAS.forEach((p) => { if (!usuarioDePersona(p.id)) crearCuentaResidente(p); });
+
+// ------------------------------------------------------------
+//  CONTRASEÑAS CAMBIADAS (mock)
+//  Mientras no hay backend, la contraseña que cada usuario elige al entrar por
+//  primera vez se guarda en este navegador para que no se pierda al recargar.
+// ------------------------------------------------------------
+const CLAVE_PASSWORDS = 'nexa.passwords';
+const leerPasswords = () => {
+    try { return JSON.parse(localStorage.getItem(CLAVE_PASSWORDS) || '{}') || {}; } catch { return {}; }
+};
+const guardarPasswords = (mapa) => {
+    try { localStorage.setItem(CLAVE_PASSWORDS, JSON.stringify(mapa)); } catch { /* sin almacenamiento */ }
+};
+Object.entries(leerPasswords()).forEach(([username, password]) => {
+    const u = USUARIOS_MOCK.find((x) => x.username === username);
+    if (u && !u.enBackend) { u.password = password; u.debeCambiarPassword = false; }
+});
+
+// El propio usuario cambia la contraseña inicial por una suya
+export const cambiarPasswordPropia = (id, nueva) => {
+    const u = USUARIOS_MOCK.find((x) => x.id === id);
+    if (!u) return 'Usuario no encontrado';
+    if (nueva === PASSWORD_INICIAL) return 'La nueva contraseña no puede ser la inicial.';
+    u.password = nueva;
+    u.debeCambiarPassword = false;
+    guardarPasswords({ ...leerPasswords(), [u.username]: nueva });
+    return null;
+};
 
 // ------------------------------------------------------------
 //  ACCIONES SOBRE UNA CUENTA
@@ -149,6 +179,10 @@ export const restablecerPassword = (id) => {
     const u = buscar(id);
     if (!u) return null;
     u.password = PASSWORD_INICIAL;
+    u.debeCambiarPassword = !u.enBackend;
+    const mapa = leerPasswords();
+    delete mapa[u.username];
+    guardarPasswords(mapa);
     return { usuario: u, password: PASSWORD_INICIAL };
 };
 
@@ -172,6 +206,7 @@ export const autenticarLocal = (identificador, password, { sinBackend = false } 
         user: {
             id: u.id, usuario: u.username, nombre: u.nombre, email: u.email, rol: u.rol,
             personaId: u.personaId, tipoResidente: tipoResidente(u), depto: deptoDeUsuario(u),
+            debeCambiarPassword: !!u.debeCambiarPassword,
         },
     };
 };

@@ -28,6 +28,9 @@ import { deudasVencidas, diaVencimiento as diaVencimientoNum, round2 } from '../
 import { periodoEnCurso } from '../../constants/periodos';
 import { PLANES_CUOTAS, resumenPlan } from '../../constants/planesCuotasMock';
 import { formatBs } from '../../constants/finanzasMock';
+import { useAuth } from '../../hooks/useAuth';
+import { ROLES } from '../../constants/permisos';
+import { deptoDeUsuario } from '../../constants/usuariosMock';
 
 // Helpers de conversion mes "YYYY-MM" <-> "Octubre 2026"
 const MESES_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -144,6 +147,11 @@ function DetallePlan({ p, onVer }) {
 
 export default function Mora() {
     const navigate = useNavigate();
+    // Residente (copropietario o inquilino): solo ve sus deudas, en modo lectura.
+    // Paga o solicita un plan de cuotas desde Mis pagos.
+    const { user } = useAuth();
+    const esResidente = user?.rol === ROLES.RESIDENTE;
+    const miDepto = esResidente ? (user?.depto ?? deptoDeUsuario(user)) : null;
     const [config, setConfig] = useState({ ...CONFIG_MORA });
     // El dia de vencimiento es compartido con Configuracion financiera de Expensas.
     const [diaVencimiento, setDiaVencimiento] = useState(REGLAS_PERIODO.diaVencimiento);
@@ -179,6 +187,8 @@ export default function Mora() {
     const irARegistrarPago = () => {
         const f = filaSel;
         cerrarMenu();
+        // El residente paga con QR (o solicita un plan) desde Mis pagos
+        if (esResidente) { navigate('/finanzas/mis-pagos'); return; }
         // Una deuda en plan de cuotas se paga con sus cuotas
         if (f.planId) {
             verPlan(f.planId);
@@ -205,7 +215,7 @@ export default function Mora() {
     //   Deuda original (+ multa) + Interes = Deuda con intereses
     //   Deuda con intereses - Pagos y anticipos - Cuotas del plan = Deuda total (lo que se debe hoy)
     const filas = useMemo(
-        () => deudasVencidas({ config, dia: diaVencimientoNum(diaVencimiento) }).map((f) => {
+        () => deudasVencidas({ config, dia: diaVencimientoNum(diaVencimiento) }).filter((f) => !esResidente || f.depto === miDepto).map((f) => {
             // Deuda con intereses = deuda original (+ multa) + interes. Despues se descuenta lo pagado:
             // Deuda total = Deuda con intereses - Pagos y anticipos - Cuotas del plan
             // La multa no genera intereses: va aparte, al final
@@ -218,7 +228,7 @@ export default function Mora() {
             return { ...f, deudaConInteres, deudaSinMulta, multaPendiente, pagosNormales };
         }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [config, diaVencimiento, tick],
+        [config, diaVencimiento, tick, esResidente, miDepto],
     );
     // Avance de cada plan de cuotas que aparece en la tabla
     const planes = useMemo(() => {
@@ -235,7 +245,9 @@ export default function Mora() {
         navigate(location.pathname, { replace: true, state: null });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [verExpensa]);
-    const verPlan = (planId) => navigate('/finanzas/pagos', { state: { tab: 'cuotas', verPlan: planId } });
+    const verPlan = (planId) => (esResidente
+        ? navigate('/finanzas/mis-pagos')
+        : navigate('/finanzas/pagos', { state: { tab: 'cuotas', verPlan: planId } }));
     const regla = describirReglaMora(config);
     const errorConfig = validarConfigMora(cfgDraft);
     const draftFijo = cfgDraft.metodo === METODOS_MORA.MONTO_FIJO;
@@ -288,9 +300,11 @@ export default function Mora() {
 
     return (
         <DashboardLayout>
-            <Typography variant="h1" color="primary.main" sx={{ mb: 0.5 }}>Mora e intereses</Typography>
+            <Typography variant="h1" color="primary.main" sx={{ mb: 0.5 }}>{esResidente ? 'Mis deudas vencidas' : 'Mora e intereses'}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Configura el porcentaje mensual y actualiza las deudas vencidas
+                {esResidente
+                    ? `Depto. ${miDepto ?? '—'}: cómo se calcula la mora de tus expensas vencidas. Paga o solicita un plan de cuotas desde Mis pagos.`
+                    : 'Configura el porcentaje mensual y actualiza las deudas vencidas'}
             </Typography>
 
             {/* Regla de mora vigente (solo lectura) */}
@@ -307,10 +321,10 @@ export default function Mora() {
                         <DatoRegla etiqueta="Dia de vencimiento" valor={textoDiaVencimiento(diaVencimiento)}
                             icon={<CalendarMonthIcon />} color="#2E9D78" bg="#E4F4EE" />
                     </Box>
-                    <Button variant="outlined" startIcon={<SettingsIcon />} onClick={abrirConfig}
+                    {!esResidente && <Button variant="outlined" startIcon={<SettingsIcon />} onClick={abrirConfig}
                         sx={{ color: '#1a2733', borderColor: '#cdd8e3', width: { xs: '100%', md: 'auto' }, flexShrink: 0 }}>
                         Configurar mora
-                    </Button>
+                    </Button>}
                 </Box>
             </Paper>
 
@@ -458,11 +472,17 @@ export default function Mora() {
                 <Typography variant="h3" sx={{ fontWeight: 700, color: '#D9534F' }}>{formatBs(totalVencido)}</Typography>
             </Paper>
 
-            {/* Actualizar intereses */}
+            {/* Actualizar intereses (administracion) / Pagar (residente) */}
             <Box sx={{ display: 'flex', justifyContent: { xs: 'stretch', md: 'flex-end' } }}>
-                <Button variant="contained" onClick={() => setOpenActualizar(true)} sx={{ width: { xs: '100%', md: 'auto' } }}>
-                    Actualizar intereses
-                </Button>
+                {esResidente ? (
+                    <Button variant="contained" startIcon={<PaidIcon />} onClick={() => navigate('/finanzas/mis-pagos')} sx={{ width: { xs: '100%', md: 'auto' } }}>
+                        Pagar o solicitar plan de cuotas
+                    </Button>
+                ) : (
+                    <Button variant="contained" onClick={() => setOpenActualizar(true)} sx={{ width: { xs: '100%', md: 'auto' } }}>
+                        Actualizar intereses
+                    </Button>
+                )}
             </Box>
 
             {/* ===================== MODAL: CONFIGURAR MORA ===================== */}
@@ -704,7 +724,9 @@ export default function Mora() {
                 </MenuItem>
                 <MenuItem onClick={irARegistrarPago}>
                     <PaidIcon fontSize="small" sx={{ mr: 1, color: '#2E9D78' }} />
-                    {filaSel?.planId ? 'Ver plan de cuotas' : 'Registrar pago'}
+                    {esResidente
+                        ? (filaSel?.planId ? 'Ver mi plan de cuotas' : 'Pagar o solicitar plan de cuotas')
+                        : (filaSel?.planId ? 'Ver plan de cuotas' : 'Registrar pago')}
                 </MenuItem>
             </Menu>
 

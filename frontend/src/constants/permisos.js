@@ -36,7 +36,9 @@ export const PANTALLAS = [
   { clave: 'finanzas.estadoCuenta', nombre: 'Estado de cuenta', grupo: 'Finanzas', ruta: '/finanzas/estado-cuenta', descripcion: 'Deudas y pagos por departamento (el residente ve solo el suyo)' },
   { clave: 'finanzas.ingresosGastos', nombre: 'Ingresos y gastos', grupo: 'Finanzas', ruta: '/finanzas/ingresos-gastos', descripcion: 'Movimientos, reporte por categoria y exportacion' },
   { clave: 'finanzas.cajaBancos', nombre: 'Caja y bancos', grupo: 'Finanzas', ruta: '/finanzas/caja-bancos', descripcion: 'Caja, cuenta bancaria y conciliacion' },
-  { clave: 'finanzas.mora', nombre: 'Mora e intereses', grupo: 'Finanzas', ruta: '/finanzas/mora', descripcion: 'Deudas vencidas e intereses' },
+  { clave: 'finanzas.mora', nombre: 'Mora e intereses', grupo: 'Finanzas', ruta: '/finanzas/mora', descripcion: 'Deudas vencidas e intereses (el residente ve solo las suyas)' },
+  // Solo para residentes: pagar con QR, pagar cuotas y solicitar un plan de cuotas
+  { clave: 'finanzas.misPagos', nombre: 'Mis pagos', grupo: 'Finanzas', ruta: '/finanzas/mis-pagos', descripcion: 'Pagar expensas y cuotas con QR y solicitar un plan de cuotas', soloRoles: ['Residente'] },
 
   { clave: 'personal.empleados', nombre: 'Empleados', grupo: 'Personal', ruta: '/personal/empleados', descripcion: 'Registro del personal del edificio' },
   { clave: 'personal.planilla', nombre: 'Planilla', grupo: 'Personal', ruta: '/personal/planilla', descripcion: 'Pago de sueldos del mes' },
@@ -55,15 +57,18 @@ export const PANTALLAS = [
 
 export const GRUPOS = [...new Set(PANTALLAS.map((p) => p.grupo))];
 
+// Pantallas que se le pueden dar a un rol (las de soloRoles son solo para esos roles)
+export const pantallasDeRol = (rol) => PANTALLAS.filter((p) => !p.soloRoles || p.soloRoles.includes(rol));
+
 export const pantallaPorClave = (clave) => PANTALLAS.find((p) => p.clave === clave) ?? null;
 
-const clavesDe = (...grupos) => PANTALLAS.filter((p) => grupos.includes(p.grupo)).map((p) => p.clave);
+const clavesDe = (...grupos) => PANTALLAS.filter((p) => grupos.includes(p.grupo) && !p.soloRoles).map((p) => p.clave);
 
 // Permisos que NO se pueden quitar (casilla bloqueada):
-//  - Inicio: es la pantalla a la que se entra despues del login.
-//  - Permisos por rol del Administrador: si se lo quita nadie podria devolverlo.
+//  - Inicio: es la pantalla a la que se entra despues del login (todos los roles).
+//  - Administrador: tiene todo por defecto y no se puede cambiar.
 export const PERMISOS_FIJOS = {
-  [ROLES.ADMINISTRADOR]: ['inicio', 'permisos'],
+  [ROLES.ADMINISTRADOR]: pantallasDeRol(ROLES.ADMINISTRADOR).map((p) => p.clave),
   [ROLES.DIRECTORIO]: ['inicio'],
   [ROLES.CONSULTA]: ['inicio'],
   [ROLES.RESIDENTE]: ['inicio'],
@@ -73,16 +78,18 @@ export const esPermisoFijo = (rol, clave) => (PERMISOS_FIJOS[rol] ?? []).include
 
 // Permisos con los que arranca el sistema (el Administrador los cambia en "Permisos por rol")
 export const PERMISOS_INICIALES = {
-  [ROLES.ADMINISTRADOR]: PANTALLAS.map((p) => p.clave),
+  [ROLES.ADMINISTRADOR]: pantallasDeRol(ROLES.ADMINISTRADOR).map((p) => p.clave),
   [ROLES.DIRECTORIO]: ['inicio', ...clavesDe('Edificio', 'Finanzas', 'Reportes')],
   [ROLES.CONSULTA]: ['inicio', ...clavesDe('Edificio', 'Finanzas', 'Reportes')],
-  [ROLES.RESIDENTE]: ['inicio', 'finanzas.estadoCuenta'],
+  // Copropietarios e inquilinos: solo lo de su departamento y en modo lectura
+  // (pagan con QR y solicitan planes de cuotas desde Mis pagos)
+  [ROLES.RESIDENTE]: ['inicio', 'finanzas.expensas', 'finanzas.estadoCuenta', 'finanzas.mora', 'finanzas.misPagos'],
 };
 
 // Deja la lista de un rol limpia: solo claves validas, sin repetidos y con sus fijos
 export const normalizarPermisos = (rol, claves) => {
   const set = new Set([...(PERMISOS_FIJOS[rol] ?? []), ...claves]);
-  return PANTALLAS.map((p) => p.clave).filter((c) => set.has(c));
+  return pantallasDeRol(rol).map((p) => p.clave).filter((c) => set.has(c));
 };
 
 // Menu segun lo que el rol puede ver. Devuelve, en orden:

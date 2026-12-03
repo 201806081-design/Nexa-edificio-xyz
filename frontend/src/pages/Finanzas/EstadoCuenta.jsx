@@ -2,7 +2,10 @@ import { useState, useMemo, useEffect } from 'react';
 import {
     Box, Typography, Select, MenuItem, Paper, Button, Chip, Alert,
     Table, TableHead, TableBody, TableRow, TableCell, Snackbar,
+    Dialog, DialogTitle, DialogContent, DialogActions, IconButton, Tooltip,
 } from '@mui/material';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import DetalleDeuda from '../../components/DetalleDeuda';
 import SearchIcon from '@mui/icons-material/Search';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
@@ -29,7 +32,7 @@ import { PLANES_CUOTAS, estadoDe, resumenPlan, fechaTexto } from '../../constant
 import { responsableDe } from '../../constants/edificioMock';
 import { deptoDeUsuario } from '../../constants/usuariosMock';
 import { ROLES } from '../../constants/permisos';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { datosHistorialDepto, reporteHistorialDepto } from '../../constants/reportesMock';
 import { exportarPDF, exportarExcel } from '../../utils/exportarReporte';
@@ -78,6 +81,7 @@ function buildDeptosDelSistema() {
 function computeHistorial(deptoId) {
     return historialDepto(deptoId).map((h) => ({
         periodo: h.periodo,
+        expensaId: h.expensaId,
         base: h.base,
         agua: h.agua,
         extras: h.extras,
@@ -267,9 +271,12 @@ export default function EstadoCuenta() {
     const periodosOptions = useMemo(() => periodosParaCuenta(), [tick]);
     // Desde la Lista de morosos llega con el departamento ya elegido
     const location = useLocation();
+    const navigate = useNavigate();
     const [seleccion, setSeleccion] = useState(() => miDepto ?? location.state?.depto ?? '');
     const [periodo, setPeriodo] = useState('Todos los periodos');
     const [aviso, setAviso] = useState(null);
+    // Detalle de la deuda de un periodo: composicion (Expensas) + mora mes a mes (Mora)
+    const [detalle, setDetalle] = useState(null); // { expensaId, periodo, saldo }
 
     // Descarga el estado de cuenta completo del departamento: es el mismo
     // documento que el reporte "Historial por departamento".
@@ -442,12 +449,13 @@ export default function EstadoCuenta() {
                                         <TableCell><strong>Pagado</strong></TableCell>
                                         <TableCell><strong>Saldo</strong></TableCell>
                                         <TableCell><strong>Estado</strong></TableCell>
+                                        <TableCell align="center"><strong>Detalle</strong></TableCell>
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
                                     {consultado.historial.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={8} align="center" sx={{ color: 'text.secondary', py: 3 }}>
+                                            <TableCell colSpan={9} align="center" sx={{ color: 'text.secondary', py: 3 }}>
                                                 Sin movimientos para {consultado.departamento} en {consultado.periodoConsultado}.
                                             </TableCell>
                                         </TableRow>
@@ -463,6 +471,13 @@ export default function EstadoCuenta() {
                                             <TableCell sx={{ color: h.pagado > 0 ? '#2E9D78' : 'text.primary' }}>{formatBs(h.pagado)}</TableCell>
                                             <TableCell sx={{ fontWeight: 600, color: h.saldo > 0 ? '#D9534F' : '#2E9D78' }}>{formatBs(h.saldo)}</TableCell>
                                             <TableCell><Chip label={h.estado} size="small" sx={estadoChipSx(h.estado)} /></TableCell>
+                                            <TableCell align="center">
+                                                <Tooltip title="Ver detalle de la deuda">
+                                                    <IconButton size="small" onClick={() => setDetalle(h)} aria-label={`Ver detalle de ${h.periodo}`}>
+                                                        <VisibilityOutlinedIcon fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            </TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
@@ -558,6 +573,16 @@ export default function EstadoCuenta() {
                     <Alert severity={aviso.sev} onClose={() => setAviso(null)} sx={{ width: '100%' }}>{aviso.msg}</Alert>
                 ) : <span />}
             </Snackbar>
+            <Dialog open={!!detalle} onClose={() => setDetalle(null)} fullWidth maxWidth="sm">
+                <DialogTitle>Detalle · {detalle?.periodo}</DialogTitle>
+                <DialogContent>{detalle && <DetalleDeuda expensaId={detalle.expensaId} />}</DialogContent>
+                <DialogActions>
+                    {detalle?.saldo > 0 && (esResidente
+                        ? <Button variant="contained" onClick={() => navigate('/finanzas/mis-pagos')}>Pagar con QR</Button>
+                        : detalle.estado === 'Vencido' && <Button variant="outlined" onClick={() => navigate('/finanzas/mora', { state: { verExpensa: detalle.expensaId } })}>Ver en Mora</Button>)}
+                    <Button onClick={() => setDetalle(null)}>Cerrar</Button>
+                </DialogActions>
+            </Dialog>
         </DashboardLayout>
     );
 }

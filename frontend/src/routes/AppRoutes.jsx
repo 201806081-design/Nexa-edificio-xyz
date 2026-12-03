@@ -5,6 +5,8 @@ import RevisaCorreo from '../pages/Auth/RevisaCorreo';
 import CrearNuevaContrasena from '../pages/Auth/CrearNuevaContrasena';
 import ContrasenaActualizada from '../pages/Auth/ContrasenaActualizada';
 import EnlaceVencido from '../pages/Auth/EnlaceVencido';
+import CambiarContrasenaInicial from '../pages/Auth/CambiarContrasenaInicial';
+import MisPagos from '../pages/Finanzas/MisPagos';
 import Dashboard from '../pages/Dashboard/Dashboard';
 import Usuarios from '../pages/Usuarios/Usuarios';
 import Permisos from '../pages/Permisos/Permisos';
@@ -61,6 +63,8 @@ export default function AppRoutes() {
       <Route path="/restablecer-contrasena" element={<CrearNuevaContrasena />} />
       <Route path="/restablecer-contrasena/listo" element={<ContrasenaActualizada />} />
       <Route path="/enlace-vencido" element={<EnlaceVencido />} />
+      {/* Primer ingreso con la contraseña inicial (1234): debe cambiarla */}
+      <Route path="/cambiar-contrasena" element={<CambiarContrasenaInicial />} />
 
       <Route path="/dashboard" element={<ProtectedRoute pantalla="inicio"><Dashboard /></ProtectedRoute>} />
       <Route path="/usuarios" element={<ProtectedRoute pantalla="usuarios"><Usuarios /></ProtectedRoute>} />
@@ -99,6 +103,7 @@ export default function AppRoutes() {
       <Route path="/finanzas/caja-bancos" element={<ProtectedRoute pantalla="finanzas.cajaBancos"><CajaBancos /></ProtectedRoute>} />
       <Route path="/finanzas/caja-bancos/conciliacion" element={<ProtectedRoute pantalla="finanzas.cajaBancos"><ConciliacionBancaria /></ProtectedRoute>} />
       <Route path="/finanzas/mora" element={<ProtectedRoute pantalla="finanzas.mora"><Mora /></ProtectedRoute>} />
+      <Route path="/finanzas/mis-pagos" element={<ProtectedRoute pantalla="finanzas.misPagos"><MisPagos /></ProtectedRoute>} />
 
       {/* HU-AP-01 Administracion de personal */}
       <Route path="/personal/empleados" element={<ProtectedRoute pantalla="personal.empleados"><Empleados /></ProtectedRoute>} />

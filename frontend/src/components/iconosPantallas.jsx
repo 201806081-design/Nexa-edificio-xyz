@@ -1,3 +1,4 @@
+import QrCode2Icon from '@mui/icons-material/QrCode2';
 import HomeIcon from '@mui/icons-material/Home';
 import GroupIcon from '@mui/icons-material/Group';
 import ShieldIcon from '@mui/icons-material/Shield';
@@ -38,6 +39,7 @@ export const ICONO_PANTALLA = {
   'finanzas.ingresosGastos': <BarChartIcon />,
   'finanzas.cajaBancos': <AccountBalanceIcon />,
   'finanzas.mora': <ScheduleIcon />,
+  'finanzas.misPagos': <QrCode2Icon />,
   'personal.empleados': <BadgeIcon />,
   'personal.planilla': <PaidIcon />,
   'personal.historialPagos': <ScheduleIcon />,
