@@ -13,14 +13,10 @@ const texto = (d) => d.toLocaleDateString('es-BO', { weekday: 'long', day: 'nume
 const corto = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 
 // Apartado de la cabecera para la fecha de demostracion.
-// La cambian el Administrador y los residentes (copropietarios e inquilinos, para
-// probar sus pantallas: mora, cuotas, reservas...); todos ven el aviso cuando esta activa.
-// Es la misma fecha para todo el sistema en este navegador.
-const ROLES_FECHA_DEMO = [ROLES.ADMINISTRADOR, ROLES.RESIDENTE];
-
+// El Administrador la cambia; todos ven el aviso cuando esta activa.
 export default function FechaDemo() {
     const { user } = useAuth();
-    const esAdmin = ROLES_FECHA_DEMO.includes(user?.rol);
+    const esAdmin = user?.rol === ROLES.ADMINISTRADOR;
     const [, setVersion] = useState(0);
     const [abierto, setAbierto] = useState(false);
     const [fecha, setFecha] = useState('');
