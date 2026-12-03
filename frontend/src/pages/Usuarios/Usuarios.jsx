@@ -181,9 +181,10 @@ export default function Usuarios() {
       </Box>
 
       <Paper sx={{ p: 2, borderRadius: 3, overflowX: 'auto' }}>
-        <Table sx={{ minWidth: 820 }}>
+        <Table sx={{ minWidth: 920 }}>
           <TableHead>
             <TableRow>
+              <TableCell><strong>Usuario</strong></TableCell>
               <TableCell><strong>Correo</strong></TableCell>
               <TableCell><strong>Nombre</strong></TableCell>
               <TableCell><strong>Vinculo</strong></TableCell>
@@ -195,13 +196,22 @@ export default function Usuarios() {
           <TableBody>
             {visibles.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} align="center" sx={{ color: 'text.secondary', py: 3 }}>
+                <TableCell colSpan={7} align="center" sx={{ color: 'text.secondary', py: 3 }}>
                   No hay usuarios con el rol {filtroRol}.
                 </TableCell>
               </TableRow>
             )}
             {visibles.map((u) => (
               <TableRow key={u.id}>
+                {/* El usuario se muestra para poder indicarselo a la persona; la contraseña nunca */}
+                <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600, color: 'primary.main' }}>
+                  {u.username}
+                  {u.debeCambiarPassword && (
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontFamily: 'inherit' }}>
+                      Aún no entró (clave inicial)
+                    </Typography>
+                  )}
+                </TableCell>
                 <TableCell>{u.email || <Typography variant="body2" color="text.secondary">Sin correo</Typography>}</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{u.nombre}</TableCell>
                 <TableCell><Vinculo usuario={u} /></TableCell>
