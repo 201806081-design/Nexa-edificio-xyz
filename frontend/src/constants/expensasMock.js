@@ -108,6 +108,42 @@ export const calcularAgua = (m3, tarifa = CONFIG_AGUA.tarifaPorM3) => {
     return { agua: Math.round(consumo * t), m3: consumo };
 };
 
+// Por que el agua de una expensa cobra ese monto (se muestra en Ver detalle).
+// Devuelve null si el agua aun no se registro. tipo:
+//   'sin-consumo' -> el medidor no se movio: se cobra el minimo (regla del edificio)
+//   'minimo'      -> consumo menor o igual al minimo: se cobra el minimo
+//   'averiado'    -> el medidor no se movio pero se cobro mas que el minimo:
+//                    medidor averiado, el monto se registro a mano
+//   'manual'      -> el monto se ajusto a mano (distinto a lo que daba el medidor)
+//   'medidor'     -> consumo x tarifa
+export const explicacionAgua = (row) => {
+    if (!row || row.estado === 'Agua pendiente' || row.agua == null) return null;
+    const m3 = Math.max(0, Number(row.m3) || 0);
+    const agua = Number(row.agua) || 0;
+    const minimoBs = Number(row.aguaMinimoBs ?? CONFIG_AGUA.minimoBs) || 0;
+    const minimoM3 = Number(row.aguaMinimoM3 ?? CONFIG_AGUA.minimoM3) || 0;
+    const tarifa = Number(row.aguaTarifa ?? CONFIG_AGUA.tarifaPorM3) || 0;
+    const calculada = row.aguaCalculada ?? calcularAgua(m3, tarifa).agua;
+    if (m3 === 0 && agua > minimoBs) {
+        return { tipo: 'averiado', titulo: 'Medidor averiado',
+            texto: `El medidor no registró consumo, pero se cobraron ${agua} Bs: el monto se registró a mano.` };
+    }
+    if (agua !== calculada) {
+        return { tipo: 'manual', titulo: 'Monto registrado a mano',
+            texto: `Según el medidor correspondían ${calculada} Bs; se registraron ${agua} Bs.` };
+    }
+    if (m3 === 0) {
+        return { tipo: 'sin-consumo', titulo: 'Sin consumo de agua',
+            texto: `No se usó agua este mes, pero se cobra el mínimo de ${minimoBs} Bs (regla del edificio).` };
+    }
+    if (m3 <= minimoM3) {
+        return { tipo: 'minimo', titulo: 'Se cobra el mínimo',
+            texto: `Consumió ${m3} m³ y no superó el mínimo de ${minimoM3} m³: se cobra el mínimo de ${minimoBs} Bs.` };
+    }
+    return { tipo: 'medidor', titulo: 'Según el medidor',
+        texto: `${m3} m³ × ${tarifa} Bs por m³ = ${agua} Bs.` };
+};
+
 // ============================================================
 //  GASTOS EXTRAS
 // ============================================================

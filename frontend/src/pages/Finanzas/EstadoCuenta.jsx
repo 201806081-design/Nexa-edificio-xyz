@@ -84,7 +84,8 @@ function computeHistorial(deptoId) {
         mora: h.interes,
         pagado: h.pagado,
         total: round2(h.deudaOriginal + h.interes),
-        saldo: h.pendiente,
+        // Con el agua pendiente la expensa aun no es deuda
+        saldo: h.aguaPendiente ? 0 : h.pendiente,
         estado: h.estado,
     }));
 }

@@ -35,6 +35,13 @@
 //    - Si el plan tenia multa por incumplimiento (e.plan.multa), al cancelarse la multa
 //      se suma a la DEUDA TOTAL. No genera intereses: la mora se sigue calculando solo
 //      sobre la deuda de la expensa (e.multas guarda las ya aplicadas).
+//  AGUA PENDIENTE: mientras no se registre el agua la expensa no esta completa.
+//    No es deuda todavia: no genera mora, no aparece en Mora ni en las deudas
+//    y no se puede cobrar (solo se ve en Expensas como "Agua pendiente").
+//  AGUA REGISTRADA TARDE (e.fechaAgua despues del vencimiento): el atraso es de
+//    la administracion, no del residente. Los vencimientos que pasaron antes de
+//    registrar el agua no cobran mora: la mora empieza en el primer vencimiento
+//    que cae en o despues del dia en que se registro el agua.
 //  Moroso = depto con al menos una expensa VENCIDA (meses > 0) y con saldo.
 //  La fecha de referencia es la del sistema (new Date()), salvo que se pase otra.
 // ============================================================
@@ -94,6 +101,7 @@ export const fechasCobroMora = (
     hoy = new Date(),
     dia = diaVencimiento(),
     aplicarDesde = CONFIG_MORA.aplicarMoraDesde,
+    desde = null,
 ) => {
     const [mesNombre, anioTxt] = String(periodo || '').split(' ');
     const idxMes = MESES_ES.indexOf(mesNombre);
@@ -101,9 +109,14 @@ export const fechasCobroMora = (
     if (idxMes < 0 || !anio) return [];
     const finDelDia = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate(), 23, 59, 59);
     const fechas = [];
+    // desde: dia en que la expensa quedo completa (agua registrada). Los vencimientos
+    // anteriores a ese dia no cobran mora.
+    const desdeDia = desde ? new Date(desde.getFullYear(), desde.getMonth(), desde.getDate()) : null;
     for (let k = 0; k < 240; k++) {
-        const inicio = inicioMora(fechaVencimiento(anio, idxMes, dia, k), aplicarDesde);
+        const vencimiento = fechaVencimiento(anio, idxMes, dia, k);
+        const inicio = inicioMora(vencimiento, aplicarDesde);
         if (inicio > finDelDia) break;
+        if (desdeDia && vencimiento < desdeDia) continue;
         fechas.push(inicio);
     }
     return fechas;
@@ -193,6 +206,10 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
     const extras = round2(original - base - agua);
     const pagado = round2(Number(e.pagado) || 0);
     const pagada = e.estado === 'Pagada';
+    // Sin el agua registrada la expensa no esta completa: todavia no es deuda ni genera mora
+    const aguaPendiente = e.estado === 'Agua pendiente';
+    // Agua registrada despues del vencimiento: la mora empieza en el siguiente vencimiento
+    const registroAgua = fechaDeTexto(e.fechaAgua);
     // Plan con una cuota que paso su fecha sin pagarse: queda cancelado
     const limitePlan = e.plan?.limite ? fechaDeTexto(e.plan.limite) : null;
     const planVencido = !!e.plan && !pagada && !!limitePlan && hoy > finDia(limitePlan);
@@ -202,7 +219,9 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
     const congelada = enPlan && congeladaDesde ? congeladaDesde : null;
     const hoyMora = congelada && congelada < hoy ? congelada : hoy;
     // Plan cancelado o anulado: la mora se recalcula completa (los meses congelados tambien cuentan)
-    const fechasMora = fechasCobroMora(e.periodo, hoyMora, dia, config.aplicarMoraDesde);
+    const fechasMora = aguaPendiente
+        ? []
+        : fechasCobroMora(e.periodo, hoyMora, dia, config.aplicarMoraDesde, registroAgua);
 
     const { interes: moraGenerada, tramos } = pagada
         ? { interes: 0, tramos: [] }
@@ -238,7 +257,15 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
         cuotasTransferidas: !!e.cuotasTransferidas && (Number(e.pagadoCuotas) || 0) > 0,
         tramosMora: tramos.filter((t) => t.base > 0.005),
         vencida: meses > 0 && pendiente >= 0.01,
-        estado,
+        estado: aguaPendiente ? 'Agua pendiente' : estado,
+        aguaPendiente,
+        // El agua se registro despues de un vencimiento: esos meses no cobraron mora
+        aguaTardia: !!registroAgua && fechasCobroMora(
+            e.periodo,
+            new Date(registroAgua.getFullYear(), registroAgua.getMonth(), registroAgua.getDate() - 1),
+            dia, APLICAR_DESDE.VENCIMIENTO,
+        ).length > 0,
+        fechaAgua: e.fechaAgua || null,
         planId: enPlan ? e.plan.id : null,
         interesCongelado: !!congelada,
         // Ultimo plan que se cancelo o anulo sin terminar de pagarse: { id, motivo, desde, hasta }
@@ -249,7 +276,7 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
         })(),
         // Sin el agua registrada la expensa no esta completa: todavia no se puede cobrar.
         // Si esta en un plan de cuotas, se cobra con las cuotas del plan.
-        cobrable: e.estado !== 'Agua pendiente' && !enPlan,
+        cobrable: !aguaPendiente && !enPlan,
     };
 };
 
@@ -257,10 +284,11 @@ export const situacionExpensa = (e, { hoy = new Date(), config = CONFIG_MORA, di
 //  CONSULTAS (todas aceptan { hoy, config, dia } opcionales)
 // ------------------------------------------------------------
 
-// Todas las deudas con saldo (vencidas o no), ordenadas por depto y periodo
+// Todas las deudas con saldo (vencidas o no), ordenadas por depto y periodo.
+// Las expensas con el agua pendiente todavia no son deuda: no entran.
 export const calcularDeudas = (opts) => EXPENSAS_MOCK
     .map((e) => situacionExpensa(e, opts))
-    .filter((d) => d.pendiente >= 0.01)
+    .filter((d) => !d.aguaPendiente && d.pendiente >= 0.01)
     .sort((a, b) => String(a.depto).localeCompare(String(b.depto)) || periodoKey(a.periodo) - periodoKey(b.periodo));
 
 // Solo las deudas vencidas (las que generan mora)

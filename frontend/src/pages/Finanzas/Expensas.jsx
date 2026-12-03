@@ -26,9 +26,10 @@ import {
     periodosDisponibles, periodoEnCurso, totalExtras,
     agregarExtra, eliminarExtra, recalcularTotalExpensa,
     registrarCargoExtra, cargosPendientesAgrupados, eliminarCargoExtra,
+    explicacionAgua,
 } from '../../constants/expensasMock';
 import { formatBs } from '../../constants/finanzasMock';
-import { estadoVisibleExpensa } from '../../constants/deudasMock';
+import { estadoVisibleExpensa, situacionExpensa } from '../../constants/deudasMock';
 import { aplicarCreditoAutomatico } from '../../constants/creditosMock';
 
 const PAGE_SIZE = 10;
@@ -147,7 +148,16 @@ export default function Expensas() {
         row.lecturaActual = row.lecturaAct;
         const quedaLista = row.estado === 'Agua pendiente';
         row.estado = quedaLista ? 'Lista' : row.estado;
-        row.fechaAgua = new Date().toLocaleDateString('es-BO');
+        // La fecha de registro del agua marca desde cuando la expensa es deuda (y desde
+        // que vencimiento corre la mora). Editar el agua despues NO la cambia.
+        const hoyTxt = new Date().toLocaleDateString('es-BO');
+        if (quedaLista || !row.fechaAgua) row.fechaAgua = hoyTxt;
+        else row.fechaAguaEditada = hoyTxt;
+        // Datos para explicar el monto en Ver detalle (minimo, medidor averiado, monto a mano)
+        row.aguaCalculada = calcularAgua(m3).agua;
+        row.aguaTarifa = CONFIG_AGUA.tarifaPorM3;
+        row.aguaMinimoBs = CONFIG_AGUA.minimoBs;
+        row.aguaMinimoM3 = CONFIG_AGUA.minimoM3;
         recalcularTotalExpensa(row); // actualiza total incluyendo extras
         const d = DEPARTAMENTOS_ACTIVOS.find((x) => x.id === row.depto);
         if (d) d.ultimaLectura = row.lecturaAct;
@@ -796,6 +806,29 @@ export default function Expensas() {
                                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                                     <strong>Nota:</strong> {filaSel.aguaNota}
                                 </Typography>
+                            )}
+                            {/* Por que el agua cobra ese monto: minimo, sin consumo, medidor averiado o a mano */}
+                            {(() => {
+                                const exp = explicacionAgua(filaSel);
+                                if (!exp) return null;
+                                const aviso = exp.tipo === 'averiado' || exp.tipo === 'manual';
+                                return (
+                                    <Alert severity={aviso ? 'warning' : 'info'} icon={<OpacityIcon fontSize="small" />}
+                                        sx={{ mt: 1.5, py: 0.25, '& .MuiAlert-message': { fontSize: 13 } }}>
+                                        <strong>Agua — {exp.titulo}:</strong> {exp.texto}
+                                    </Alert>
+                                );
+                            })()}
+                            {filaSel.estado === 'Agua pendiente' && (
+                                <Alert severity="warning" sx={{ mt: 1.5, py: 0.25, '& .MuiAlert-message': { fontSize: 13 } }}>
+                                    Falta registrar el agua: la expensa todavía no se puede cobrar y no genera mora.
+                                </Alert>
+                            )}
+                            {filaSel.estado !== 'Pagada' && situacionExpensa(filaSel).aguaTardia && (
+                                <Alert severity="info" sx={{ mt: 1.5, py: 0.25, '& .MuiAlert-message': { fontSize: 13 } }}>
+                                    El agua se registró después de la fecha de vencimiento. Los meses anteriores al registro
+                                    no cobran mora: la mora corre desde el siguiente vencimiento.
+                                </Alert>
                             )}
                         </Box>
                     )}
