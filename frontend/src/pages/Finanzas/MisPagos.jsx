@@ -7,6 +7,8 @@ import {
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import { descargarComprobante } from '../../utils/comprobantePago';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import QrPago from '../../components/QrPago';
 import DetalleDeuda from '../../components/DetalleDeuda';
@@ -309,6 +311,7 @@ export default function MisPagos() {
                                     <TableCell><strong>Medio</strong></TableCell>
                                     <TableCell align="right"><strong>Monto</strong></TableCell>
                                     <TableCell><strong>Estado</strong></TableCell>
+                                    <TableCell align="center"><strong>Comprobante</strong></TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -320,6 +323,13 @@ export default function MisPagos() {
                                         <TableCell>{p.medio}</TableCell>
                                         <TableCell align="right" sx={{ fontWeight: 700 }}>{formatBs(totalPago(p))}</TableCell>
                                         <TableCell><Chip size="small" label={p.estado} sx={chipEstado(p.estado)} /></TableCell>
+                                        <TableCell align="center">
+                                            <Tooltip title="Descargar comprobante (PDF)">
+                                                <IconButton size="small" onClick={() => descargarComprobante(p)} aria-label={`Descargar comprobante ${p.id}`}>
+                                                    <FileDownloadOutlinedIcon fontSize="small" />
+                                                </IconButton>
+                                            </Tooltip>
+                                        </TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>

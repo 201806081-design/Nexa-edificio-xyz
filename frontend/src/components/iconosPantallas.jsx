@@ -1,3 +1,5 @@
+import EventAvailableIcon from '@mui/icons-material/EventAvailable';
+import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import HomeIcon from '@mui/icons-material/Home';
 import GroupIcon from '@mui/icons-material/Group';
@@ -45,6 +47,9 @@ export const ICONO_PANTALLA = {
   'personal.historialPagos': <ScheduleIcon />,
   'comunicados.elaborar': <EditIcon />,
   'comunicados.enviados': <SendIcon />,
+  'comunicados.recibidos': <CampaignIcon />,
+  reservas: <EventAvailableIcon />,
+  incidentes: <ReportProblemIcon />,
   'comunicados.borradores': <DraftsIcon />,
   'reportes.centro': <DashboardOutlinedIcon />,
   'reportes.estadoFinanciero': <ArticleOutlinedIcon />,
@@ -59,4 +64,5 @@ export const ICONO_GRUPO = {
   Personal: <WorkIcon />,
   Comunicados: <CampaignIcon />,
   Reportes: <AssessmentIcon />,
+  Servicios: <EventAvailableIcon />,
 };

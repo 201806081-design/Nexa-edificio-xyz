@@ -7,6 +7,10 @@ import ContrasenaActualizada from '../pages/Auth/ContrasenaActualizada';
 import EnlaceVencido from '../pages/Auth/EnlaceVencido';
 import CambiarContrasenaInicial from '../pages/Auth/CambiarContrasenaInicial';
 import MisPagos from '../pages/Finanzas/MisPagos';
+import Recibidos from '../pages/Comunicados/Recibidos';
+import Reservas from '../pages/Servicios/Reservas';
+import Incidentes from '../pages/Servicios/Incidentes';
+import IrAComunicados from './IrAComunicados';
 import Dashboard from '../pages/Dashboard/Dashboard';
 import Usuarios from '../pages/Usuarios/Usuarios';
 import Permisos from '../pages/Permisos/Permisos';
@@ -114,6 +118,12 @@ export default function AppRoutes() {
       <Route path="/comunicados/elaborar" element={<ProtectedRoute pantalla="comunicados.elaborar"><Elaborar /></ProtectedRoute>} />
       <Route path="/comunicados/enviados" element={<ProtectedRoute pantalla="comunicados.enviados"><Enviados /></ProtectedRoute>} />
       <Route path="/comunicados/borradores" element={<ProtectedRoute pantalla="comunicados.borradores"><Borradores /></ProtectedRoute>} />
+      <Route path="/comunicados/recibidos" element={<ProtectedRoute pantalla="comunicados.recibidos"><Recibidos /></ProtectedRoute>} />
+      {/* Las notificaciones de comunicados llevan aqui: Enviados (administracion) o Recibidos (residente) */}
+      <Route path="/comunicados" element={<ProtectedRoute><IrAComunicados /></ProtectedRoute>} />
+
+      <Route path="/reservas" element={<ProtectedRoute pantalla="reservas"><Reservas /></ProtectedRoute>} />
+      <Route path="/incidentes" element={<ProtectedRoute pantalla="incidentes"><Incidentes /></ProtectedRoute>} />
 
       {/* HU-RE-01 Reportes financieros */}
       <Route path="/reportes" element={<ProtectedRoute pantalla="reportes.centro"><CentroReportes /></ProtectedRoute>} />

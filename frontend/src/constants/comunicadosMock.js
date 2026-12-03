@@ -105,11 +105,11 @@ export const criterioNotificacionDelGrupo = (grupoId, destinatariosEspecificos =
     const esPersonalizado = destinatariosEspecificos.length > 0;
     switch (grupoId) {
         case 'todos':
-            return { roles: ['Administrador', 'Directorio', 'Consulta'], deptos: esPersonalizado ? destinatariosEspecificos : null };
+            return { roles: ['Administrador', 'Directorio', 'Consulta', 'Residente'], deptos: esPersonalizado ? destinatariosEspecificos : null };
         case 'morosos': {
             const personas = personasDeGrupo(grupoId);
             const deptos = esPersonalizado ? destinatariosEspecificos : personas.map((p) => p.id);
-            return { roles: ['Consulta'], deptos };
+            return { roles: ['Residente'], deptos };
         }
         case 'personal': return { roles: [] }; // empleados no se loguean -> no reciben campanita
         case 'directorio': return { roles: ['Directorio'] };
@@ -117,10 +117,45 @@ export const criterioNotificacionDelGrupo = (grupoId, destinatariosEspecificos =
         default:
             if (String(grupoId).startsWith('piso-')) {
                 const deptos = esPersonalizado ? destinatariosEspecificos : personasDeGrupo(grupoId).map((p) => p.id);
-                return { roles: ['Consulta'], deptos };
+                return { roles: ['Residente'], deptos };
             }
             return { roles: [] };
     }
+};
+
+// ------------------------------------------------------------
+//  RECEPCION (residentes, requisito 12.3)
+// ------------------------------------------------------------
+// Grupos que llegan a copropietarios e inquilinos
+const esGrupoDeResidentes = (id) => id === 'todos' || id === 'morosos' || String(id).startsWith('piso-');
+
+// Deptos que reciben un comunicado: null = todos los deptos, [] = ninguno
+export const deptosDelComunicado = (c) => {
+    if (!esGrupoDeResidentes(c.destinatarioId)) return [];
+    if (Array.isArray(c.deptosDestino) || c.deptosDestino === null) return c.deptosDestino;
+    if (c.destinatariosEspecificos?.length) return c.destinatariosEspecificos.map(String);
+    if (c.destinatarioId === 'todos') return null;
+    return personasDeGrupo(c.destinatarioId).map((p) => String(p.id));
+};
+
+// Comunicados enviados que le llegaron a un depto, del mas reciente al mas antiguo
+export const comunicadosDeDepto = (depto) => COMUNICADOS_MOCK.filter((c) => {
+    if (c.estado !== 'Enviado') return false;
+    const deptos = deptosDelComunicado(c);
+    return deptos === null || deptos.includes(String(depto));
+});
+
+// Leidos por usuario (en este navegador, mientras no hay backend)
+const CLAVE_LEIDOS = 'nexa.comunicadosLeidos';
+const leidos = () => {
+    try { return JSON.parse(localStorage.getItem(CLAVE_LEIDOS) || '{}') || {}; } catch { return {}; }
+};
+export const comunicadoLeido = (comunicadoId, usuarioId) => (leidos()[usuarioId] || []).includes(comunicadoId);
+export const marcarComunicadoLeido = (comunicadoId, usuarioId) => {
+    const mapa = leidos();
+    const lista = new Set(mapa[usuarioId] || []);
+    lista.add(comunicadoId);
+    try { localStorage.setItem(CLAVE_LEIDOS, JSON.stringify({ ...mapa, [usuarioId]: [...lista] })); } catch { /* sin almacenamiento */ }
 };
 
 // Comunicados del mes (3 semillas base; las pruebas las agrega el equipo via UI).
@@ -190,6 +225,8 @@ export const enviarComunicado = ({ titulo, mensaje, destinatarioId, destinatario
         entregados: total, totalDestinatarios: total,
         estado: 'Enviado', adjunto: empaquetarAdjunto(adjunto), autor,
     };
+    // Deptos que lo reciben, fijados al enviar (los morosos de HOY, no los de mañana)
+    comunicado.deptosDestino = deptosDelComunicado(comunicado);
     COMUNICADOS_MOCK.unshift(comunicado);
 
     // Si el canal 'app' esta elegido, pusheamos notificacion para los destinatarios.
@@ -200,7 +237,7 @@ export const enviarComunicado = ({ titulo, mensaje, destinatarioId, destinatario
             mensaje: mensaje.slice(0, 120) + (mensaje.length > 120 ? '...' : ''),
             prioridad, comunicadoId: id,
             paraRoles: criterio.roles, paraDeptos: criterio.deptos,
-            ruta: '/comunicados/enviados',
+            ruta: '/comunicados',
         });
     }
     return comunicado;
@@ -238,6 +275,7 @@ export const procesarProgramadosVencidos = () => {
                 c.estado = 'Enviado';
                 c.entregados = c.totalDestinatarios;
                 c.fecha = fechaBonitaDesde();
+                c.deptosDestino = deptosDelComunicado(c);
                 if (c.canalesIds.includes('app')) {
                     const criterio = criterioNotificacionDelGrupo(c.destinatarioId, c.destinatariosEspecificos);
                     pushNotificacion({
@@ -245,7 +283,7 @@ export const procesarProgramadosVencidos = () => {
                         mensaje: c.mensaje.slice(0, 120) + (c.mensaje.length > 120 ? '...' : ''),
                         prioridad: c.prioridad, comunicadoId: c.id,
                         paraRoles: criterio.roles, paraDeptos: criterio.deptos,
-                        ruta: '/comunicados/enviados',
+                        ruta: '/comunicados',
                     });
                 }
                 disparados++;

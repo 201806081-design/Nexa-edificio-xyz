@@ -18,6 +18,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import PlanesCuotas from './PlanesCuotas';
 import PorConfirmar from './PorConfirmar';
+import { descargarComprobante } from '../../utils/comprobantePago';
 import { pagosPorConfirmar, solicitudesPendientes } from '../../constants/pagosResidenteMock';
 import {
     ESTADOS_PAGO, DEPARTAMENTOS_PAGO, PAGOS_MOCK,
@@ -223,7 +224,8 @@ export default function Pagos() {
     const cerrarMenu = () => setMenuAnchor(null);
     const verDetalle = () => { setDetalleAbierto(true); cerrarMenu(); };
     const imprimirRecibo = () => {
-        setSnack({ open: true, msg: `Recibo del pago ${pagoSel?.id} enviado a impresion`, sev: 'success' });
+        if (pagoSel) descargarComprobante(pagoSel);
+        setSnack({ open: true, msg: `Comprobante del pago ${pagoSel?.id} descargado (PDF)`, sev: 'success' });
         cerrarMenu();
     };
 
@@ -614,7 +616,7 @@ export default function Pagos() {
                 </MenuItem>
                 <MenuItem onClick={imprimirRecibo}>
                     <PrintOutlinedIcon fontSize="small" sx={{ mr: 1, color: '#1F5F8B' }} />
-                    Imprimir recibo
+                    Descargar comprobante
                 </MenuItem>
             </Menu>
 

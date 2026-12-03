@@ -47,6 +47,11 @@ export const PANTALLAS = [
   { clave: 'comunicados.elaborar', nombre: 'Elaborar', grupo: 'Comunicados', ruta: '/comunicados/elaborar', descripcion: 'Redactar y enviar comunicados' },
   { clave: 'comunicados.enviados', nombre: 'Enviados', grupo: 'Comunicados', ruta: '/comunicados/enviados', descripcion: 'Comunicados ya enviados' },
   { clave: 'comunicados.borradores', nombre: 'Borradores', grupo: 'Comunicados', ruta: '/comunicados/borradores', descripcion: 'Comunicados guardados sin enviar' },
+  // Solo para residentes: los comunicados que recibio su departamento
+  { clave: 'comunicados.recibidos', nombre: 'Comunicados', grupo: 'Comunicados', ruta: '/comunicados/recibidos', descripcion: 'Comunicados recibidos por su departamento', soloRoles: ['Residente'] },
+
+  { clave: 'reservas', nombre: 'Reservas', grupo: 'Servicios', ruta: '/reservas', descripcion: 'Reservas de areas comunes (el residente reserva; el administrador aprueba)' },
+  { clave: 'incidentes', nombre: 'Incidentes', grupo: 'Servicios', ruta: '/incidentes', descripcion: 'Reportes de problemas del edificio (el residente reporta; el administrador los atiende)' },
 
   { clave: 'reportes.centro', nombre: 'Centro de reportes', grupo: 'Reportes', ruta: '/reportes', descripcion: 'Catalogo de reportes y exportaciones' },
   { clave: 'reportes.estadoFinanciero', nombre: 'Estado financiero', grupo: 'Reportes', ruta: '/reportes/estado-financiero', descripcion: 'Resultado, fondos y validacion de totales' },
@@ -79,11 +84,14 @@ export const esPermisoFijo = (rol, clave) => (PERMISOS_FIJOS[rol] ?? []).include
 // Permisos con los que arranca el sistema (el Administrador los cambia en "Permisos por rol")
 export const PERMISOS_INICIALES = {
   [ROLES.ADMINISTRADOR]: pantallasDeRol(ROLES.ADMINISTRADOR).map((p) => p.clave),
-  [ROLES.DIRECTORIO]: ['inicio', ...clavesDe('Edificio', 'Finanzas', 'Reportes')],
-  [ROLES.CONSULTA]: ['inicio', ...clavesDe('Edificio', 'Finanzas', 'Reportes')],
+  [ROLES.DIRECTORIO]: ['inicio', ...clavesDe('Edificio', 'Finanzas', 'Reportes', 'Servicios')],
+  [ROLES.CONSULTA]: ['inicio', ...clavesDe('Edificio', 'Finanzas', 'Reportes', 'Servicios')],
   // Copropietarios e inquilinos: solo lo de su departamento y en modo lectura
   // (pagan con QR y solicitan planes de cuotas desde Mis pagos)
-  [ROLES.RESIDENTE]: ['inicio', 'finanzas.expensas', 'finanzas.estadoCuenta', 'finanzas.mora', 'finanzas.misPagos'],
+  [ROLES.RESIDENTE]: [
+    'inicio', 'finanzas.expensas', 'finanzas.estadoCuenta', 'finanzas.mora', 'finanzas.misPagos',
+    'comunicados.recibidos', 'reservas', 'incidentes',
+  ],
 };
 
 // Deja la lista de un rol limpia: solo claves validas, sin repetidos y con sus fijos
@@ -97,7 +105,7 @@ export const normalizarPermisos = (rol, claves) => {
 //   { tipo: 'grupo', grupo, pantallas: [...] } -> opcion con submenu
 // Finanzas, Personal y Comunicados son submenus; si de un grupo solo queda
 // una pantalla, se muestra directa (ej. el Residente ve "Estado de cuenta").
-const GRUPOS_CON_SUBMENU = ['Finanzas', 'Personal', 'Comunicados', 'Reportes'];
+const GRUPOS_CON_SUBMENU = ['Finanzas', 'Personal', 'Comunicados', 'Reportes', 'Servicios'];
 
 export const armarMenu = (puede) => {
   const menu = [];
