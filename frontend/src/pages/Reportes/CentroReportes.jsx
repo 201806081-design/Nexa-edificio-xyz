@@ -6,6 +6,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
 import UpdateIcon from '@mui/icons-material/Update';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../layouts/DashboardLayout';
@@ -44,9 +45,10 @@ function TarjetaReporte({ reporte, onAbrir }) {
                 </Box>
             </Box>
             <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 'auto' }}>
-                <Button variant="outlined" size="small" startIcon={<VisibilityOutlinedIcon />} onClick={onAbrir}
+                {/* Los que ya existen en Finanzas no se repiten aqui: el boton lleva a su pantalla */}
+                <Button variant="outlined" size="small" startIcon={reporte.enFinanzas ? <ArrowForwardIcon /> : <VisibilityOutlinedIcon />} onClick={onAbrir}
                     sx={{ width: { xs: '100%', sm: 'auto' } }}>
-                    Abrir reporte
+                    {reporte.enFinanzas ? 'Ir a Finanzas' : 'Abrir reporte'}
                 </Button>
             </Box>
         </Paper>

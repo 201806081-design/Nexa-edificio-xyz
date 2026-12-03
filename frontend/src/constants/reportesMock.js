@@ -36,6 +36,11 @@ import { nombreArchivo } from '../utils/exportarReporte';
 
 export const REPORTES = [
     {
+        clave: 'reportes.indicadores', titulo: 'Panel de indicadores', grupo: 'Financieros',
+        descripcion: 'Graficos de cobranza, morosidad, ingresos y gastos por mes y pendientes de la operacion.',
+        ruta: '/reportes/indicadores',
+    },
+    {
         clave: 'reportes.estadoFinanciero', titulo: 'Estado financiero', grupo: 'Financieros',
         descripcion: 'Ingresos, gastos, resultado y fondos al cierre, con validacion de totales.',
         ruta: '/reportes/estado-financiero',
@@ -240,7 +245,7 @@ export const reporteEstadoFinanciero = (d) => ({
 //  8.2 BALANCE MENSUAL
 // ============================================================
 
-const resumenMes = (periodo) => {
+export const resumenMes = (periodo) => {
     const expensas = EXPENSAS_MOCK.filter((e) => e.periodo === periodo);
     const totalDe = (e) => Number(e.total ?? e.monto) || 0;
     const emitido = suma(expensas, totalDe);

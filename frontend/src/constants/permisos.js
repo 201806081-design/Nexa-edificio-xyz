@@ -36,7 +36,9 @@ export const PANTALLAS = [
   { clave: 'finanzas.estadoCuenta', nombre: 'Estado de cuenta', grupo: 'Finanzas', ruta: '/finanzas/estado-cuenta', descripcion: 'Deudas y pagos por departamento (el residente ve solo el suyo)' },
   { clave: 'finanzas.ingresosGastos', nombre: 'Ingresos y gastos', grupo: 'Finanzas', ruta: '/finanzas/ingresos-gastos', descripcion: 'Movimientos, reporte por categoria y exportacion' },
   { clave: 'finanzas.cajaBancos', nombre: 'Caja y bancos', grupo: 'Finanzas', ruta: '/finanzas/caja-bancos', descripcion: 'Caja, cuenta bancaria y conciliacion' },
-  { clave: 'finanzas.mora', nombre: 'Mora e intereses', grupo: 'Finanzas', ruta: '/finanzas/mora', descripcion: 'Deudas vencidas e intereses' },
+  { clave: 'finanzas.mora', nombre: 'Mora e intereses', grupo: 'Finanzas', ruta: '/finanzas/mora', descripcion: 'Deudas vencidas e intereses (el residente ve solo las suyas)' },
+  // Solo para residentes: pagar con QR, pagar cuotas y solicitar un plan de cuotas
+  { clave: 'finanzas.misPagos', nombre: 'Mis pagos', grupo: 'Finanzas', ruta: '/finanzas/mis-pagos', descripcion: 'Pagar expensas y cuotas con QR y solicitar un plan de cuotas', soloRoles: ['Residente'] },
 
   { clave: 'personal.empleados', nombre: 'Empleados', grupo: 'Personal', ruta: '/personal/empleados', descripcion: 'Registro del personal del edificio' },
   { clave: 'personal.planilla', nombre: 'Planilla', grupo: 'Personal', ruta: '/personal/planilla', descripcion: 'Pago de sueldos del mes' },
@@ -45,7 +47,15 @@ export const PANTALLAS = [
   { clave: 'comunicados.elaborar', nombre: 'Elaborar', grupo: 'Comunicados', ruta: '/comunicados/elaborar', descripcion: 'Redactar y enviar comunicados' },
   { clave: 'comunicados.enviados', nombre: 'Enviados', grupo: 'Comunicados', ruta: '/comunicados/enviados', descripcion: 'Comunicados ya enviados' },
   { clave: 'comunicados.borradores', nombre: 'Borradores', grupo: 'Comunicados', ruta: '/comunicados/borradores', descripcion: 'Comunicados guardados sin enviar' },
+  // Solo para residentes: los comunicados que recibio su departamento
+  { clave: 'comunicados.recibidos', nombre: 'Comunicados', grupo: 'Comunicados', ruta: '/comunicados/recibidos', descripcion: 'Comunicados recibidos por su departamento', soloRoles: ['Residente'] },
 
+  { clave: 'reservas', nombre: 'Reservas de áreas', grupo: 'Edificio', ruta: '/reservas', descripcion: 'Areas comunes del edificio y sus reservas (el residente reserva; el administrador aprueba)' },
+  { clave: 'agenda', nombre: 'Agenda', grupo: 'Edificio', ruta: '/agenda', descripcion: 'Calendario: vencimientos, cuotas, reservas, mantenimientos y eventos (cada rol ve lo suyo)' },
+  { clave: 'mantenimiento', nombre: 'Mantenimiento e inventario', grupo: 'Edificio', ruta: '/mantenimiento', descripcion: 'Plan de mantenimiento de los equipos y control de bienes e insumos' },
+  { clave: 'incidentes', nombre: 'Incidentes', grupo: 'Edificio', ruta: '/incidentes', descripcion: 'Problemas del edificio (el residente reporta; el administrador los asigna al personal y resuelve)' },
+
+  { clave: 'reportes.indicadores', nombre: 'Panel de indicadores', grupo: 'Reportes', ruta: '/reportes/indicadores', descripcion: 'Graficos de cobranza, morosidad, ingresos y gastos y pendientes de la operacion' },
   { clave: 'reportes.centro', nombre: 'Centro de reportes', grupo: 'Reportes', ruta: '/reportes', descripcion: 'Catalogo de reportes y exportaciones' },
   { clave: 'reportes.estadoFinanciero', nombre: 'Estado financiero', grupo: 'Reportes', ruta: '/reportes/estado-financiero', descripcion: 'Resultado, fondos y validacion de totales' },
   { clave: 'reportes.balanceMensual', nombre: 'Balance mensual', grupo: 'Reportes', ruta: '/reportes/balance-mensual', descripcion: 'El mes comparado con el anterior' },
@@ -55,15 +65,18 @@ export const PANTALLAS = [
 
 export const GRUPOS = [...new Set(PANTALLAS.map((p) => p.grupo))];
 
+// Pantallas que se le pueden dar a un rol (las de soloRoles son solo para esos roles)
+export const pantallasDeRol = (rol) => PANTALLAS.filter((p) => !p.soloRoles || p.soloRoles.includes(rol));
+
 export const pantallaPorClave = (clave) => PANTALLAS.find((p) => p.clave === clave) ?? null;
 
-const clavesDe = (...grupos) => PANTALLAS.filter((p) => grupos.includes(p.grupo)).map((p) => p.clave);
+const clavesDe = (...grupos) => PANTALLAS.filter((p) => grupos.includes(p.grupo) && !p.soloRoles).map((p) => p.clave);
 
 // Permisos que NO se pueden quitar (casilla bloqueada):
-//  - Inicio: es la pantalla a la que se entra despues del login.
-//  - Permisos por rol del Administrador: si se lo quita nadie podria devolverlo.
+//  - Inicio: es la pantalla a la que se entra despues del login (todos los roles).
+//  - Administrador: tiene todo por defecto y no se puede cambiar.
 export const PERMISOS_FIJOS = {
-  [ROLES.ADMINISTRADOR]: ['inicio', 'permisos'],
+  [ROLES.ADMINISTRADOR]: pantallasDeRol(ROLES.ADMINISTRADOR).map((p) => p.clave),
   [ROLES.DIRECTORIO]: ['inicio'],
   [ROLES.CONSULTA]: ['inicio'],
   [ROLES.RESIDENTE]: ['inicio'],
@@ -73,16 +86,21 @@ export const esPermisoFijo = (rol, clave) => (PERMISOS_FIJOS[rol] ?? []).include
 
 // Permisos con los que arranca el sistema (el Administrador los cambia en "Permisos por rol")
 export const PERMISOS_INICIALES = {
-  [ROLES.ADMINISTRADOR]: PANTALLAS.map((p) => p.clave),
+  [ROLES.ADMINISTRADOR]: pantallasDeRol(ROLES.ADMINISTRADOR).map((p) => p.clave),
   [ROLES.DIRECTORIO]: ['inicio', ...clavesDe('Edificio', 'Finanzas', 'Reportes')],
   [ROLES.CONSULTA]: ['inicio', ...clavesDe('Edificio', 'Finanzas', 'Reportes')],
-  [ROLES.RESIDENTE]: ['inicio', 'finanzas.estadoCuenta'],
+  // Copropietarios e inquilinos: solo lo de su departamento y en modo lectura
+  // (pagan con QR y solicitan planes de cuotas desde Mis pagos)
+  [ROLES.RESIDENTE]: [
+    'inicio', 'finanzas.expensas', 'finanzas.estadoCuenta', 'finanzas.mora', 'finanzas.misPagos',
+    'comunicados.recibidos', 'agenda', 'reservas', 'incidentes',
+  ],
 };
 
 // Deja la lista de un rol limpia: solo claves validas, sin repetidos y con sus fijos
 export const normalizarPermisos = (rol, claves) => {
   const set = new Set([...(PERMISOS_FIJOS[rol] ?? []), ...claves]);
-  return PANTALLAS.map((p) => p.clave).filter((c) => set.has(c));
+  return pantallasDeRol(rol).map((p) => p.clave).filter((c) => set.has(c));
 };
 
 // Menu segun lo que el rol puede ver. Devuelve, en orden:

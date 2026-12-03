@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import {
     Box, Typography, Paper, TextField, InputAdornment, Select, MenuItem, IconButton, Tooltip, Chip,
-    Table, TableHead, TableBody, TableRow, TableCell,
+    Table, TableHead, TableBody, TableRow, TableCell, Alert, Button,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined';
@@ -43,6 +43,12 @@ export default function ListaMorosos() {
                 descripcion="Departamentos con deuda vencida, meses de atraso y mora acumulada"
                 crearReporte={() => reporteMorosos(d, filas)}
             />
+            {/* El calculo de la mora de cada expensa ya esta en Finanzas > Mora: no se repite aqui */}
+            <Alert severity="info" icon={false} sx={{ bgcolor: '#E4EEF5', color: 'text.primary', mb: 2, '& .MuiAlert-message': { width: '100%' } }}
+                action={<Button size="small" onClick={() => navigate('/finanzas/mora')}>Ir a Mora</Button>}>
+                Este reporte resume la deuda por departamento al cierre del periodo. El detalle de la mora de cada expensa
+                (mes a mes, pagos y multas) está en <strong>Finanzas › Mora e intereses</strong>.
+            </Alert>
 
             <BarraFiltros>
                 <CampoFiltro etiqueta="Buscar" flex={2} minWidth={220}>

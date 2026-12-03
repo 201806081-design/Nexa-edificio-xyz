@@ -5,6 +5,15 @@ import RevisaCorreo from '../pages/Auth/RevisaCorreo';
 import CrearNuevaContrasena from '../pages/Auth/CrearNuevaContrasena';
 import ContrasenaActualizada from '../pages/Auth/ContrasenaActualizada';
 import EnlaceVencido from '../pages/Auth/EnlaceVencido';
+import CambiarContrasena from '../pages/Auth/CambiarContrasena';
+import MisPagos from '../pages/Finanzas/MisPagos';
+import Recibidos from '../pages/Comunicados/Recibidos';
+import Reservas from '../pages/Servicios/Reservas';
+import Incidentes from '../pages/Servicios/Incidentes';
+import Agenda from '../pages/Servicios/Agenda';
+import Mantenimiento from '../pages/Servicios/Mantenimiento';
+import PanelIndicadores from '../pages/Reportes/PanelIndicadores';
+import IrAComunicados from './IrAComunicados';
 import Dashboard from '../pages/Dashboard/Dashboard';
 import Usuarios from '../pages/Usuarios/Usuarios';
 import Permisos from '../pages/Permisos/Permisos';
@@ -61,6 +70,8 @@ export default function AppRoutes() {
       <Route path="/restablecer-contrasena" element={<CrearNuevaContrasena />} />
       <Route path="/restablecer-contrasena/listo" element={<ContrasenaActualizada />} />
       <Route path="/enlace-vencido" element={<EnlaceVencido />} />
+      {/* Cambiar la propia contraseña (recomendado si aun usa la inicial 1234; no es obligatorio) */}
+      <Route path="/cambiar-contrasena" element={<CambiarContrasena />} />
 
       <Route path="/dashboard" element={<ProtectedRoute pantalla="inicio"><Dashboard /></ProtectedRoute>} />
       <Route path="/usuarios" element={<ProtectedRoute pantalla="usuarios"><Usuarios /></ProtectedRoute>} />
@@ -99,6 +110,7 @@ export default function AppRoutes() {
       <Route path="/finanzas/caja-bancos" element={<ProtectedRoute pantalla="finanzas.cajaBancos"><CajaBancos /></ProtectedRoute>} />
       <Route path="/finanzas/caja-bancos/conciliacion" element={<ProtectedRoute pantalla="finanzas.cajaBancos"><ConciliacionBancaria /></ProtectedRoute>} />
       <Route path="/finanzas/mora" element={<ProtectedRoute pantalla="finanzas.mora"><Mora /></ProtectedRoute>} />
+      <Route path="/finanzas/mis-pagos" element={<ProtectedRoute pantalla="finanzas.misPagos"><MisPagos /></ProtectedRoute>} />
 
       {/* HU-AP-01 Administracion de personal */}
       <Route path="/personal/empleados" element={<ProtectedRoute pantalla="personal.empleados"><Empleados /></ProtectedRoute>} />
@@ -109,6 +121,15 @@ export default function AppRoutes() {
       <Route path="/comunicados/elaborar" element={<ProtectedRoute pantalla="comunicados.elaborar"><Elaborar /></ProtectedRoute>} />
       <Route path="/comunicados/enviados" element={<ProtectedRoute pantalla="comunicados.enviados"><Enviados /></ProtectedRoute>} />
       <Route path="/comunicados/borradores" element={<ProtectedRoute pantalla="comunicados.borradores"><Borradores /></ProtectedRoute>} />
+      <Route path="/comunicados/recibidos" element={<ProtectedRoute pantalla="comunicados.recibidos"><Recibidos /></ProtectedRoute>} />
+      {/* Las notificaciones de comunicados llevan aqui: Enviados (administracion) o Recibidos (residente) */}
+      <Route path="/comunicados" element={<ProtectedRoute><IrAComunicados /></ProtectedRoute>} />
+
+      <Route path="/reservas" element={<ProtectedRoute pantalla="reservas"><Reservas /></ProtectedRoute>} />
+      <Route path="/incidentes" element={<ProtectedRoute pantalla="incidentes"><Incidentes /></ProtectedRoute>} />
+      <Route path="/agenda" element={<ProtectedRoute pantalla="agenda"><Agenda /></ProtectedRoute>} />
+      <Route path="/mantenimiento" element={<ProtectedRoute pantalla="mantenimiento"><Mantenimiento /></ProtectedRoute>} />
+      <Route path="/reportes/indicadores" element={<ProtectedRoute pantalla="reportes.indicadores"><PanelIndicadores /></ProtectedRoute>} />
 
       {/* HU-RE-01 Reportes financieros */}
       <Route path="/reportes" element={<ProtectedRoute pantalla="reportes.centro"><CentroReportes /></ProtectedRoute>} />

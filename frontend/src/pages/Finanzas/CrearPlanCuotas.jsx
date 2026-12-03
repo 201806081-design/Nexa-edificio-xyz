@@ -6,6 +6,7 @@ import {
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { SOLICITUDES_PLAN, aprobarSolicitud } from '../../constants/pagosResidenteMock';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { DEPARTAMENTOS_ACTIVOS } from '../../constants/expensasMock';
 import { REGLAS_PERIODO, textoDiaVencimiento } from '../../constants/configuracionMock';
@@ -49,14 +50,22 @@ export default function CrearPlanCuotas() {
     // Puede venir con el depto elegido (ej. desde Registrar anticipo cuando el depto debe)
     const location = useLocation();
     const [deptoId, setDeptoId] = useState(() => {
-        const pre = location.state?.deptoPrecargado;
+        const pre = location.state?.deptoPrecargado ?? location.state?.deptoSolicitud;
         return pre && deptos.some((d) => d.id === pre && !d.incumplido) ? pre : '';
     });
+    // Puede venir desde una solicitud de plan de un residente (Pagos > Por confirmar):
+    // trae el depto, la frecuencia y el numero de cuotas que pidio
+    const solicitud = location.state?.solicitudId
+        ? SOLICITUDES_PLAN.find((x) => x.id === location.state.solicitudId && x.estado === 'Pendiente') ?? null
+        : null;
+    const frecuenciaInicial = solicitud?.frecuencia ?? FRECUENCIAS.MENSUAL;
     const [modoInteres, setModoInteres] = useState(MODOS_INTERES.CONGELADO);
-    const [frecuencia, setFrecuencia] = useState(FRECUENCIAS.MENSUAL);
-    const [nCuotas, setNCuotas] = useState('3');
-    const [primeraIso, setPrimeraIso] = useState(() => aIso(primeraCuotaSugerida(FRECUENCIAS.MENSUAL)));
-    const [observacion, setObservacion] = useState('');
+    const [frecuencia, setFrecuencia] = useState(frecuenciaInicial);
+    const [nCuotas, setNCuotas] = useState(() => String(solicitud?.nCuotas ?? 3));
+    const [primeraIso, setPrimeraIso] = useState(() => aIso(primeraCuotaSugerida(frecuenciaInicial)));
+    const [observacion, setObservacion] = useState(() => (solicitud
+        ? `Solicitud ${solicitud.id} de ${solicitud.solicitante}${solicitud.observacion ? `: ${solicitud.observacion}` : ''}`
+        : ''));
     // Multa si incumple: se cobra si una cuota no se paga hasta su fecha (el plan se cancela)
     const [multaActiva, setMultaActiva] = useState(false);
     const [multaMonto, setMultaMonto] = useState('50');
@@ -85,6 +94,7 @@ export default function CrearPlanCuotas() {
         if (errorForm) { setError(errorForm); return; }
         try {
             const plan = crearPlan({ depto: deptoId, frecuencia, nCuotas: n, primera, modoInteres, observacion, multa });
+            if (solicitud && solicitud.depto === plan.depto) aprobarSolicitud(solicitud.id, plan.id);
             navigate('/finanzas/pagos', {
                 state: {
                     tab: 'cuotas',
@@ -105,6 +115,14 @@ export default function CrearPlanCuotas() {
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                 La deuda acumulada del departamento se paga en cuotas. Las expensas de los proximos meses se siguen pagando normal.
             </Typography>
+            {solicitud && (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                    Solicitud <strong>{solicitud.id}</strong> del Depto. {solicitud.depto} ({solicitud.solicitante}, {solicitud.fecha}):
+                    pide <strong>{solicitud.nCuotas} cuotas {solicitud.frecuencia.toLowerCase()}es</strong>.
+                    {solicitud.observacion && <> Motivo: “{solicitud.observacion}”.</>} Al crear el plan la solicitud queda aprobada
+                    y se le avisa al residente.
+                </Alert>
+            )}
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, alignItems: 'start' }}>
                 {/* Datos del plan */}

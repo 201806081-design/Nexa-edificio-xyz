@@ -26,9 +26,13 @@ import {
     periodosDisponibles, periodoEnCurso, totalExtras,
     agregarExtra, eliminarExtra, recalcularTotalExpensa,
     registrarCargoExtra, cargosPendientesAgrupados, eliminarCargoExtra,
+    explicacionAgua,
 } from '../../constants/expensasMock';
 import { formatBs } from '../../constants/finanzasMock';
-import { estadoVisibleExpensa } from '../../constants/deudasMock';
+import { estadoVisibleExpensa, situacionExpensa, edicionExpensa, periodoKey } from '../../constants/deudasMock';
+import { useAuth } from '../../hooks/useAuth';
+import { ROLES } from '../../constants/permisos';
+import { deptoDeUsuario } from '../../constants/usuariosMock';
 import { aplicarCreditoAutomatico } from '../../constants/creditosMock';
 
 const PAGE_SIZE = 10;
@@ -36,6 +40,10 @@ const PAGE_SIZE = 10;
 export default function Expensas() {
     const navigate = useNavigate();
     const location = useLocation();
+    // Residente (copropietario o inquilino): solo ve las expensas de su depto, en modo lectura
+    const { user } = useAuth();
+    const esResidente = user?.rol === ROLES.RESIDENTE;
+    const miDepto = esResidente ? (user?.depto ?? deptoDeUsuario(user)) : null;
 
     // Periodos dinamicos (igual que Personal): solo meses ya cerrados.
     const [tick, setTick] = useState(0);
@@ -90,6 +98,8 @@ export default function Expensas() {
     const abrirMenu = (e, r) => { setMenuAnchor(e.currentTarget); setFilaSel(r); };
     const cerrarMenu = () => setMenuAnchor(null);
     const verDetalle = () => { setDetalleAbierto(true); cerrarMenu(); };
+    // Si el agua y los extras de la fila del menu todavia se pueden modificar
+    const edicionFila = edicionExpensa(filaSel);
 
     const abrirAgua = (r) => {
         setFilaSel(r);
@@ -137,6 +147,12 @@ export default function Expensas() {
         const idx = EXPENSAS_MOCK.findIndex((e) => e.id === filaSel.id);
         if (idx < 0) return;
         const row = EXPENSAS_MOCK[idx];
+        // Ya registrada: solo se edita sin pagos y hasta la fecha de vencimiento
+        const edicion = edicionExpensa(row);
+        if (!edicion.puede) {
+            setSnack({ open: true, msg: `No se puede editar el agua: ${edicion.motivo}`, sev: 'warning' });
+            return;
+        }
         const aguaFinal = Math.max(0, Number(aguaInput) || 0);
         const m3 = Math.max(0, (Number(lecturaAct) || 0) - (Number(lecturaAnt) || 0));
         row.agua = aguaFinal;
@@ -147,7 +163,16 @@ export default function Expensas() {
         row.lecturaActual = row.lecturaAct;
         const quedaLista = row.estado === 'Agua pendiente';
         row.estado = quedaLista ? 'Lista' : row.estado;
-        row.fechaAgua = new Date().toLocaleDateString('es-BO');
+        // La fecha de registro del agua marca desde cuando la expensa es deuda (y desde
+        // que vencimiento corre la mora). Editar el agua despues NO la cambia.
+        const hoyTxt = new Date().toLocaleDateString('es-BO');
+        if (quedaLista || !row.fechaAgua) row.fechaAgua = hoyTxt;
+        else row.fechaAguaEditada = hoyTxt;
+        // Datos para explicar el monto en Ver detalle (minimo, medidor averiado, monto a mano)
+        row.aguaCalculada = calcularAgua(m3).agua;
+        row.aguaTarifa = CONFIG_AGUA.tarifaPorM3;
+        row.aguaMinimoBs = CONFIG_AGUA.minimoBs;
+        row.aguaMinimoM3 = CONFIG_AGUA.minimoM3;
         recalcularTotalExpensa(row); // actualiza total incluyendo extras
         const d = DEPARTAMENTOS_ACTIVOS.find((x) => x.id === row.depto);
         if (d) d.ultimaLectura = row.lecturaAct;
@@ -184,6 +209,11 @@ export default function Expensas() {
         }
         const row = EXPENSAS_MOCK.find((e) => e.id === filaSel.id);
         if (!row) return;
+        const edicion = edicionExpensa(row);
+        if (!edicion.puede) {
+            setSnack({ open: true, msg: `No se pueden agregar gastos extras: ${edicion.motivo}`, sev: 'warning' });
+            return;
+        }
         agregarExtra(row, { descripcion: descr, monto });
         setExtraDescr('');
         setExtraMonto('');
@@ -194,8 +224,9 @@ export default function Expensas() {
     const quitarExtra = (extraId) => {
         const row = EXPENSAS_MOCK.find((e) => e.id === filaSel.id);
         if (!row) return;
-        if ((row.pagado || 0) > 0) {
-            setSnack({ open: true, msg: 'Esta expensa ya tiene pagos: no se pueden quitar cargos', sev: 'warning' });
+        const edicion = edicionExpensa(row);
+        if (!edicion.puede) {
+            setSnack({ open: true, msg: `No se pueden quitar gastos extras: ${edicion.motivo}`, sev: 'warning' });
             return;
         }
         eliminarExtra(row, extraId);
@@ -260,12 +291,17 @@ export default function Expensas() {
         { label: 'Pagado', valor: formatBs(kpis.pagado), nota: 'Cobrado del periodo', icon: <TaskAltIcon />, color: '#2E9D78', bg: '#E4F4EE' },
     ];
 
-    const filas = useMemo(() => EXPENSAS_MOCK.filter((e) =>
+    const filas = useMemo(() => (esResidente
+        // Residente: todas las expensas de su depto, de la mas reciente a la mas antigua
+        ? EXPENSAS_MOCK
+            .filter((e) => e.depto === miDepto && (estado === 'Todos' || estadoVisibleExpensa(e) === estado))
+            .sort((a, b) => periodoKey(b.periodo) - periodoKey(a.periodo))
+        : EXPENSAS_MOCK.filter((e) =>
         e.periodo === periodo &&
         (departamento === 'Todos' || e.depto === departamento) &&
         (estado === 'Todos' || estadoVisibleExpensa(e) === estado) &&
         (e.depto + e.responsable).toLowerCase().includes(busqueda.toLowerCase())
-    ), [periodo, departamento, estado, busqueda, tick]);
+    )), [periodo, departamento, estado, busqueda, tick, esResidente, miDepto]);
 
     const visibles = filas.slice(0, limite);
     const hayMas = filas.length > limite;
@@ -275,10 +311,21 @@ export default function Expensas() {
     return (
         <DashboardLayout>
             {/* Header */}
-            <Typography variant="h1" color="primary.main" sx={{ mb: 0.5 }}>Expensas mensuales</Typography>
+            <Typography variant="h1" color="primary.main" sx={{ mb: 0.5 }}>{esResidente ? 'Mis expensas' : 'Expensas mensuales'}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Consulta y gestiona las expensas de los departamentos.
+                {esResidente
+                    ? `Expensas del Depto. ${miDepto ?? '—'}: qué incluye cada mes y cuánto debes hoy.`
+                    : 'Consulta y gestiona las expensas de los departamentos.'}
             </Typography>
+            {esResidente && (
+                <Box sx={{ display: 'flex', justifyContent: { xs: 'stretch', md: 'flex-end' }, mb: 2 }}>
+                    <Button variant="contained" startIcon={<PaidIcon />} onClick={() => navigate('/finanzas/mis-pagos')}
+                        sx={{ width: { xs: '100%', md: 'auto' } }}>
+                        Pagar con QR
+                    </Button>
+                </Box>
+            )}
+            {!esResidente && (<>
 
             {/* Aviso: el mes en curso todavia no esta disponible */}
             <Alert severity="info" icon={false} sx={{ bgcolor: '#E4EEF5', color: 'text.primary', mb: 2 }}>
@@ -322,8 +369,11 @@ export default function Expensas() {
                 ))}
             </Box>
 
+            </>)}
+
             {/* Filtros */}
             <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'flex-end', mb: 3 }}>
+                {!esResidente && (<>
                 <Box sx={{ flex: 2, minWidth: 200 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>Buscar</Typography>
                     <TextField fullWidth placeholder="Departamento o responsable" value={busqueda}
@@ -342,6 +392,7 @@ export default function Expensas() {
                         {DEPARTAMENTOS_FILTRO.map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
                     </Select>
                 </Box>
+                </>)}
                 <Box sx={{ flex: 1, minWidth: 150 }}>
                     <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>Estado</Typography>
                     <Select fullWidth value={estado} onChange={(e) => { setEstado(e.target.value); setLimite(PAGE_SIZE); }}>
@@ -357,16 +408,21 @@ export default function Expensas() {
                     <Typography variant="body2" color="text.secondary">{filas.length} {filas.length === 1 ? 'registro' : 'registros'}</Typography>
                 </Box>
                 <Box sx={{ overflowX: 'auto' }}>
-                    <Table size="small" sx={{ minWidth: 980 }}>
+                    <Table size="small" sx={{ minWidth: 1080 }}>
                         <TableHead>
                             <TableRow sx={{ bgcolor: '#F1F5FA' }}>
-                                <TableCell><strong>Departamento</strong></TableCell>
+                                <TableCell><strong>{esResidente ? 'Periodo' : 'Departamento'}</strong></TableCell>
                                 <TableCell><strong>Tipo</strong></TableCell>
                                 <TableCell><strong>Responsable</strong></TableCell>
                                 <TableCell align="right"><strong>Expensa base</strong></TableCell>
                                 <TableCell align="right"><strong>Agua</strong></TableCell>
                                 <TableCell align="right"><strong>Extras</strong></TableCell>
                                 <TableCell align="right"><strong>Total</strong></TableCell>
+                                <TableCell align="right">
+                                    <Tooltip title="Lo que debe hoy: expensa + mora + multas − pagos (el mismo cálculo de Mora)">
+                                        <strong>Deuda total</strong>
+                                    </Tooltip>
+                                </TableCell>
                                 <TableCell><strong>Estado</strong></TableCell>
                                 <TableCell align="center"><strong>Acciones</strong></TableCell>
                             </TableRow>
@@ -374,17 +430,19 @@ export default function Expensas() {
                         <TableBody>
                             {visibles.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={9} align="center" sx={{ color: 'text.secondary', py: 3 }}>
-                                        No hay expensas para {periodo}. Genera para empezar.
+                                    <TableCell colSpan={10} align="center" sx={{ color: 'text.secondary', py: 3 }}>
+                                        {esResidente ? "Todavía no hay expensas de tu departamento." : `No hay expensas para ${periodo}. Genera para empezar.`}
                                     </TableCell>
                                 </TableRow>
                             ) : visibles.map((r) => {
                                 const pendiente = r.estado === 'Agua pendiente';
                                 const extrasSum = totalExtras(r);
                                 const extrasCount = (r.extras || []).length;
+                                const deuda = pendiente ? null : situacionExpensa(r);
+                                const conRecargo = !!deuda && deuda.interes + deuda.multa > 0.005;
                                 return (
                                     <TableRow key={r.id} sx={pendiente ? { bgcolor: '#FFF9EB' } : {}}>
-                                        <TableCell sx={{ fontWeight: 600 }}>Depto. {r.depto}</TableCell>
+                                        <TableCell sx={{ fontWeight: 600 }}>{esResidente ? r.periodo : `Depto. ${r.depto}`}</TableCell>
                                         <TableCell>
                                             <Chip label={`Tipo ${r.tipo}`} size="small"
                                                 sx={{ bgcolor: '#E4EEF5', color: '#1F5F8B', fontWeight: 600, height: 20 }} />
@@ -404,9 +462,16 @@ export default function Expensas() {
                                         <TableCell align="right" sx={{ fontWeight: 700, color: pendiente ? '#64748B' : '#1a2733' }}>
                                             {pendiente ? '—' : formatBs(r.total)}
                                         </TableCell>
+                                        <TableCell align="right" sx={{ fontWeight: 700, color: !deuda ? '#64748B' : conRecargo ? '#D9534F' : deuda.pendiente > 0 ? '#1a2733' : '#2E9D78' }}>
+                                            {!deuda ? '—' : formatBs(deuda.pendiente)}
+                                        </TableCell>
                                         <TableCell><Chip label={estadoVisibleExpensa(r)} size="small" sx={estadoChipSx(estadoVisibleExpensa(r))} /></TableCell>
                                         <TableCell align="center">
-                                            {pendiente ? (
+                                            {pendiente && esResidente ? (
+                                                <Tooltip title="La administración todavía no registró el agua">
+                                                    <Typography variant="caption" color="text.secondary">Sin agua</Typography>
+                                                </Tooltip>
+                                            ) : pendiente ? (
                                                 <Tooltip title="Registrar agua">
                                                     <Button size="small" variant="contained" startIcon={<OpacityIcon />}
                                                         onClick={() => abrirAgua(r)}
@@ -464,19 +529,33 @@ export default function Expensas() {
                     <VisibilityOutlinedIcon fontSize="small" sx={{ mr: 1, color: '#1F5F8B' }} />
                     Ver detalle
                 </MenuItem>
-                {filaSel?.estado !== 'Pagada' && (
+                {!esResidente && filaSel?.estado !== 'Pagada' && edicionFila.puede && (
                     <MenuItem onClick={() => abrirAgua(filaSel)}>
                         <OpacityIcon fontSize="small" sx={{ mr: 1, color: '#1F5F8B' }} />
                         Editar agua
                     </MenuItem>
                 )}
-                {filaSel?.estado !== 'Pagada' && (
+                {!esResidente && filaSel?.estado !== 'Pagada' && edicionFila.puede && (
                     <MenuItem onClick={abrirExtras}>
                         <LocalOfferIcon fontSize="small" sx={{ mr: 1, color: '#B6802A' }} />
                         Editar gastos extras
                     </MenuItem>
                 )}
-                {filaSel?.estado === 'Lista' && (
+                {/* Agua y extras se editan solo sin pagos y hasta la fecha de vencimiento */}
+                {!esResidente && filaSel?.estado !== 'Pagada' && !edicionFila.puede && (
+                    <MenuItem disabled sx={{ whiteSpace: 'normal', maxWidth: 280, '&.Mui-disabled': { opacity: 1 } }}>
+                        <Typography variant="caption" color="text.secondary">
+                            <strong>Agua y gastos extras bloqueados.</strong> {edicionFila.motivo}
+                        </Typography>
+                    </MenuItem>
+                )}
+                {esResidente && filaSel?.estado !== 'Pagada' && (
+                    <MenuItem onClick={() => { cerrarMenu(); navigate('/finanzas/mis-pagos'); }}>
+                        <PaidIcon fontSize="small" sx={{ mr: 1, color: '#2E9D78' }} />
+                        Pagar con QR
+                    </MenuItem>
+                )}
+                {!esResidente && filaSel?.estado === 'Lista' && (
                     <MenuItem onClick={irARegistrarPago}>
                         <PaidIcon fontSize="small" sx={{ mr: 1, color: '#2E9D78' }} />
                         Registrar pago
@@ -786,6 +865,42 @@ export default function Expensas() {
                                 <Typography variant="h4" sx={{ fontWeight: 700 }}>{formatBs(filaSel.total)}</Typography>
                             </Box>
 
+                            {/* Deuda total hoy: el mismo calculo de Mora (expensa + mora + multas - pagos) */}
+                            {filaSel.estado !== 'Agua pendiente' && (() => {
+                                const d = situacionExpensa(filaSel);
+                                const partes = [
+                                    `Expensa ${formatBs(d.deudaOriginal)}`,
+                                    d.interes > 0 && `Mora ${formatBs(d.interes)}`,
+                                    d.multa > 0 && `Multa ${formatBs(d.multa)}`,
+                                    d.pagado > 0 && `Pagado − ${formatBs(d.pagado)}`,
+                                ].filter(Boolean);
+                                const conRecargo = d.interes + d.multa > 0.005;
+                                return (
+                                    <Box sx={{ mt: 1.5, p: 2, borderRadius: 2, bgcolor: conRecargo ? '#FBEAE9' : '#E4F4EE', border: `1px solid ${conRecargo ? '#F1C7C5' : '#BFE3D5'}` }}>
+                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                                            <Box>
+                                                <Typography variant="body2" sx={{ fontWeight: 700 }}>Deuda total</Typography>
+                                                <Typography variant="caption" color="text.secondary">{partes.join(' · ')}</Typography>
+                                            </Box>
+                                            <Typography variant="h4" sx={{ fontWeight: 700, color: conRecargo ? '#D9534F' : '#2E9D78' }}>
+                                                {formatBs(d.pendiente)}
+                                            </Typography>
+                                        </Box>
+                                        {d.vencida && (
+                                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mt: 1, flexWrap: 'wrap' }}>
+                                                <Typography variant="caption" color="text.secondary">
+                                                    Vencida hace {d.meses} {d.meses === 1 ? 'mes' : 'meses'}: se paga el total o con un plan de cuotas.
+                                                </Typography>
+                                                <Button size="small" variant="outlined" color="error"
+                                                    onClick={() => navigate('/finanzas/mora', { state: { verExpensa: filaSel.id } })}>
+                                                    Ver deuda completa
+                                                </Button>
+                                            </Box>
+                                        )}
+                                    </Box>
+                                );
+                            })()}
+
                             {filaSel.lecturaAnt != null && (
                                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
                                     Lectura {filaSel.lecturaAnt} → {filaSel.lecturaAct} m³
@@ -796,6 +911,29 @@ export default function Expensas() {
                                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                                     <strong>Nota:</strong> {filaSel.aguaNota}
                                 </Typography>
+                            )}
+                            {/* Por que el agua cobra ese monto: minimo, sin consumo, medidor averiado o a mano */}
+                            {(() => {
+                                const exp = explicacionAgua(filaSel);
+                                if (!exp) return null;
+                                const aviso = exp.tipo === 'averiado' || exp.tipo === 'manual';
+                                return (
+                                    <Alert severity={aviso ? 'warning' : 'info'} icon={<OpacityIcon fontSize="small" />}
+                                        sx={{ mt: 1.5, py: 0.25, '& .MuiAlert-message': { fontSize: 13 } }}>
+                                        <strong>Agua — {exp.titulo}:</strong> {exp.texto}
+                                    </Alert>
+                                );
+                            })()}
+                            {filaSel.estado === 'Agua pendiente' && (
+                                <Alert severity="warning" sx={{ mt: 1.5, py: 0.25, '& .MuiAlert-message': { fontSize: 13 } }}>
+                                    Falta registrar el agua: la expensa todavía no se puede cobrar y no genera mora.
+                                </Alert>
+                            )}
+                            {filaSel.estado !== 'Pagada' && situacionExpensa(filaSel).aguaTardia && (
+                                <Alert severity="info" sx={{ mt: 1.5, py: 0.25, '& .MuiAlert-message': { fontSize: 13 } }}>
+                                    El agua se registró después de la fecha de vencimiento. Los meses anteriores al registro
+                                    no cobran mora: la mora corre desde el siguiente vencimiento.
+                                </Alert>
                             )}
                         </Box>
                     )}

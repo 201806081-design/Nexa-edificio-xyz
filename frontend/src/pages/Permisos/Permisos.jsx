@@ -5,13 +5,15 @@ import {
 import LockIcon from '@mui/icons-material/Lock';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { usePermisos } from '../../hooks/usePermisos';
-import { ROLES, PANTALLAS, GRUPOS, esPermisoFijo } from '../../constants/permisos';
+import { ROLES, GRUPOS, esPermisoFijo, pantallasDeRol } from '../../constants/permisos';
 
 const LISTA_ROLES = Object.values(ROLES);
 
-const motivoFijo = (rol, clave) => (clave === 'inicio'
-  ? 'Siempre activo: es la pantalla de entrada al sistema'
-  : `Siempre activo para ${rol}: si se quitara, nadie podria volver a dar permisos`);
+const motivoFijo = (rol, clave) => {
+  if (clave === 'inicio') return 'Siempre activo: es la pantalla de entrada al sistema';
+  if (rol === ROLES.ADMINISTRADOR) return 'El Administrador tiene todos los permisos por defecto: no se pueden cambiar';
+  return `Siempre activo para ${rol}`;
+};
 
 const mismaLista = (a = [], b = []) => a.length === b.length && a.every((c) => b.includes(c));
 
@@ -72,12 +74,20 @@ export default function Permisos() {
         <Box sx={{ p: { xs: 2, md: 3 } }}>
           {rol === ROLES.RESIDENTE && (
             <Alert severity="info" sx={{ mb: 2 }}>
-              En Estado de cuenta el residente solo ve su propio departamento.
+              El residente (copropietario o inquilino) solo ve lo de su propio departamento en Expensas,
+              Estado de cuenta y Mora, en modo lectura. Paga con QR y solicita planes de cuotas desde Mis pagos.
+              Si le das otra pantalla, la verá completa como el personal del edificio.
             </Alert>
           )}
 
+          {rol === ROLES.ADMINISTRADOR && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              El Administrador tiene todos los permisos por defecto y no se pueden cambiar.
+            </Alert>
+          )}
           {GRUPOS.map((grupo) => {
-            const pantallas = PANTALLAS.filter((p) => p.grupo === grupo);
+            const pantallas = pantallasDeRol(rol).filter((p) => p.grupo === grupo);
+            if (pantallas.length === 0) return null;
             const claves = pantallas.map((p) => p.clave);
             const marcadas = claves.filter((c) => seleccion.includes(c)).length;
             const todasFijas = claves.every((c) => esPermisoFijo(rol, c));
