@@ -6,6 +6,10 @@
 //  (al registrar el agua), si el depto tiene saldo a favor de anticipos,
 //  se descuenta sola. Lo que sobra queda como saldo a favor.
 //
+//  Con la expensa VENCIDA (ya corre la mora) el saldo a favor no se aplica en
+//  parte: solo si alcanza para pagar toda la deuda (expensa + mora + multa).
+//  Si no alcanza, el depto paga el total o entra a un plan de cuotas.
+//
 //  Un anticipo solo se registra cuando el depto NO debe (Registrar anticipo
 //  lo bloquea): si debe, se cobra con Registrar pago (total o parcial) o con
 //  un plan de cuotas.
@@ -46,6 +50,8 @@ export const aplicarCreditoAutomatico = (expensaId, fecha = fechaHoy()) => {
 
     const sit = situacionExpensa(exp);
     const credito = creditoDisponible(exp.depto);
+    // Vencida: sin pagos parciales con el saldo a favor
+    if (sit.vencida && credito < sit.pendiente) return 0;
     const aplicar = round2(Math.min(credito, sit.pendiente));
     if (aplicar <= 0) return 0;
 

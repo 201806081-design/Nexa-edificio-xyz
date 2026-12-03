@@ -337,6 +337,41 @@ export const estadoVisibleExpensa = (e, opts) => {
     return situacionExpensa(e, opts).vencida ? 'Vencida' : 'Lista';
 };
 
+// Fecha de vencimiento desde la que corre la mora de una expensa: la del mes
+// siguiente al periodo o, si el agua se registro tarde, el primer vencimiento
+// en o despues del dia en que se registro el agua.
+export const vencimientoEfectivo = (e, dia = diaVencimiento()) => {
+    const [mesNombre, anioTxt] = String(e?.periodo || '').split(' ');
+    const idxMes = MESES_ES.indexOf(mesNombre);
+    const anio = Number(anioTxt);
+    if (idxMes < 0 || !anio) return null;
+    const reg = fechaDeTexto(e.fechaAgua);
+    const desde = reg ? new Date(reg.getFullYear(), reg.getMonth(), reg.getDate()) : null;
+    for (let k = 0; k < 240; k++) {
+        const v = fechaVencimiento(anio, idxMes, dia, k);
+        if (!desde || v >= desde) return v;
+    }
+    return null;
+};
+
+// Si se puede modificar el agua y los gastos extras de una expensa.
+//   - Con el agua pendiente: si (es el registro inicial, no hay regla).
+//   - Ya registrada: solo mientras NO tenga ningun pago (ni anticipo aplicado)
+//     y NO haya pasado su fecha de vencimiento (incluido ese dia).
+// Asi la deuda sobre la que corre la mora no cambia despues de vencer.
+// Devuelve { puede, motivo }.
+export const edicionExpensa = (e, { hoy = new Date(), dia = diaVencimiento() } = {}) => {
+    if (!e) return { puede: false, motivo: '' };
+    if (e.estado === 'Agua pendiente') return { puede: true, motivo: '' };
+    if (e.estado === 'Pagada') return { puede: false, motivo: 'La expensa ya está pagada.' };
+    if ((Number(e.pagado) || 0) > 0) return { puede: false, motivo: 'La expensa ya tiene pagos registrados.' };
+    const v = vencimientoEfectivo(e, dia);
+    if (v && hoy > finDia(v)) {
+        return { puede: false, motivo: `Ya pasó la fecha de vencimiento (${v.toLocaleDateString('es-BO')}).` };
+    }
+    return { puede: true, motivo: '' };
+};
+
 // ------------------------------------------------------------
 //  REGISTRO DE PAGOS (unico punto que escribe lo pagado de una expensa)
 // ------------------------------------------------------------

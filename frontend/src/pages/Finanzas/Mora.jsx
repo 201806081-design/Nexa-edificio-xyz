@@ -15,7 +15,7 @@ import PaymentsIcon from '@mui/icons-material/Payments';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import PaidIcon from '@mui/icons-material/Paid';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import CampoInteresMora from '../../components/CampoInteresMora';
 import {
@@ -225,6 +225,16 @@ export default function Mora() {
         const ids = new Set(filas.map((f) => f.planId).filter(Boolean));
         return Object.fromEntries(PLANES_CUOTAS.filter((p) => ids.has(p.id)).map((p) => [p.id, { plan: p, ...resumenPlan(p) }]));
     }, [filas]);
+    // Desde Expensas > Ver detalle > "Ver deuda completa": abre el detalle de esa deuda
+    const location = useLocation();
+    const verExpensa = location.state?.verExpensa;
+    useEffect(() => {
+        if (!verExpensa) return;
+        const fila = filas.find((f) => f.expensaId === verExpensa);
+        if (fila) setDetalle(fila);
+        navigate(location.pathname, { replace: true, state: null });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [verExpensa]);
     const verPlan = (planId) => navigate('/finanzas/pagos', { state: { tab: 'cuotas', verPlan: planId } });
     const regla = describirReglaMora(config);
     const errorConfig = validarConfigMora(cfgDraft);
