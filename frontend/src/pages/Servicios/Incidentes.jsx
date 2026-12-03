@@ -3,7 +3,7 @@ import {
     Box, Typography, Paper, Button, Chip, Select, MenuItem, TextField, Alert, Snackbar,
     Table, TableHead, TableBody, TableRow, TableCell, Dialog, DialogTitle, DialogContent, DialogActions,
     ToggleButton, ToggleButtonGroup, IconButton, Menu, Divider, Checkbox, FormControlLabel, RadioGroup, Radio,
-    ListItemIcon,
+    ListItemIcon, useMediaQuery,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
@@ -48,6 +48,7 @@ export default function Incidentes() {
     const { user } = useAuth();
     const esResidente = user?.rol === ROLES.RESIDENTE;
     const esAdmin = user?.rol === ROLES.ADMINISTRADOR;
+    const movil = useMediaQuery((t) => t.breakpoints.down('sm'));
     const miDepto = esResidente ? (user?.depto ?? deptoDeUsuario(user)) : null;
 
     const [tick, setTick] = useState(0);
@@ -124,8 +125,8 @@ export default function Incidentes() {
             <Alert severity="info" icon={false} sx={{ bgcolor: '#E4EEF5', color: 'text.primary', mb: 2 }}>
                 <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>¿Qué significa cada estado?</Typography>
                 {ESTADOS_AYUDA.map((e) => (
-                    <Box key={e.estado} sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.25, flexWrap: 'wrap' }}>
-                        <Chip size="small" label={e.estado} sx={{ height: 20, ...chipEstado(e.estado) }} />
+                    <Box key={e.estado} sx={{ display: 'grid', gridTemplateColumns: '92px 1fr', alignItems: 'start', gap: 1, mb: 0.5 }}>
+                        <Chip size="small" label={e.estado} sx={{ height: 20, justifySelf: 'start', bgcolor: '#fff', color: chipEstado(e.estado).color, fontWeight: 600 }} />
                         <Typography variant="body2">{e.texto}</Typography>
                     </Box>
                 ))}
@@ -137,7 +138,7 @@ export default function Incidentes() {
             </Alert>
 
             <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                <ToggleButtonGroup exclusive size="small" value={filtro} onChange={(e, v) => v && setFiltro(v)}>
+                <ToggleButtonGroup exclusive size="small" value={filtro} onChange={(e, v) => v && setFiltro(v)} sx={{ maxWidth: '100%', overflowX: 'auto', '& .MuiToggleButton-root': { whiteSpace: 'nowrap' } }}>
                     {['Abiertos', 'Reportado', 'En proceso', 'Resuelto', 'Todos'].map((f) => (
                         <ToggleButton key={f} value={f} sx={{ textTransform: 'none', px: 2 }}>{f} ({cuenta(f)})</ToggleButton>
                     ))}
@@ -147,6 +148,35 @@ export default function Incidentes() {
                 )}
             </Box>
 
+            {movil ? (
+                <Box sx={{ display: 'grid', gap: 1.5 }}>
+                    {lista.length === 0 && (
+                        <Paper sx={{ p: 3, borderRadius: 2, textAlign: 'center', color: 'text.secondary' }}>No hay incidentes con este filtro.</Paper>
+                    )}
+                    {lista.map((i) => (
+                        <Paper key={i.id} sx={{ p: 2, borderRadius: 2, borderLeft: `4px solid ${chipEstado(i.estado).color}` }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                                <Typography variant="body1" sx={{ fontWeight: 700 }}>{i.categoria}</Typography>
+                                <Chip size="small" label={i.estado} sx={chipEstado(i.estado)} />
+                            </Box>
+                            <Typography variant="body2">{i.ubicacion}</Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                {i.id} · {i.fecha} · {esResidente && i.depto === miDepto ? 'Reportado por mí' : `${i.depto ? `Depto ${i.depto} · ` : ''}${i.reportadoPor}`}
+                            </Typography>
+                            <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 0.75 }}>
+                                <Chip size="small" label={`Urgencia ${i.prioridad}`} sx={chipPrioridad(i.prioridad)} />
+                                <Chip size="small" label={textoAviso(i)} />
+                                {i.asignadoA && <Chip size="small" label={`Lo atiende ${nombreEmpleado(i.asignadoA)}`} />}
+                            </Box>
+                            <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>
+                                {esAdmin
+                                    ? <Button size="small" endIcon={<MoreVertIcon />} onClick={(e) => abrirMenu(e, i)}>Acciones</Button>
+                                    : <Button size="small" startIcon={<VisibilityOutlinedIcon />} onClick={() => setSel(i)}>Ver seguimiento</Button>}
+                            </Box>
+                        </Paper>
+                    ))}
+                </Box>
+            ) : (
             <Paper sx={{ borderRadius: 2, overflowX: 'auto' }}>
                 <Table size="small" sx={{ minWidth: 900, '& td': { whiteSpace: 'nowrap' } }}>
                     <TableHead>
@@ -193,6 +223,7 @@ export default function Incidentes() {
                     </TableBody>
                 </Table>
             </Paper>
+            )}
 
             {/* Menu de acciones (administrador) */}
             <Menu anchorEl={menu?.anchor} open={!!menu} onClose={() => setMenu(null)}>

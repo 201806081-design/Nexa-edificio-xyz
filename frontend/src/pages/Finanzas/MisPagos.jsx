@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import {
     Box, Typography, Paper, Button, Chip, Checkbox, Table, TableHead, TableBody, TableRow, TableCell,
     Dialog, DialogTitle, DialogContent, DialogActions, TextField, Alert, Snackbar, Select, MenuItem,
-    ToggleButton, ToggleButtonGroup, IconButton, Tooltip,
+    ToggleButton, ToggleButtonGroup, IconButton, Tooltip, useMediaQuery,
 } from '@mui/material';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
@@ -41,6 +41,8 @@ const chipEstado = (estado) => {
 // vea el deposito), paga las cuotas de su plan y solicita un plan de cuotas.
 export default function MisPagos() {
     const { user } = useAuth();
+    // En el celular las tablas se muestran como tarjetas (los residentes usan sobre todo el movil)
+    const movil = useMediaQuery((t) => t.breakpoints.down('sm'));
     const depto = user?.depto ?? deptoDeUsuario(user);
     const [tick, setTick] = useState(0);
     const [snack, setSnack] = useState(null);
@@ -181,6 +183,37 @@ export default function MisPagos() {
                                 {sit.planIncumplido ? '. Como incumpliste un plan de cuotas, no puedes solicitar otro.' : ' o puedes solicitar un plan de cuotas.'}
                             </Alert>
                         )}
+                        {movil ? (
+                            <Box sx={{ display: 'grid', gap: 1 }}>
+                                {sit.cobrables.map((d) => (
+                                    <Box key={d.expensaId} sx={{ border: '1px solid #E4E7EB', borderRadius: 2, p: 1.5 }}>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                            {!sit.hayVencida && (
+                                                <Checkbox size="small" sx={{ p: 0.5 }} checked={seleccion.includes(d.periodo)}
+                                                    onChange={(e) => setElegidos(e.target.checked ? [...seleccion, d.periodo] : seleccion.filter((x) => x !== d.periodo))} />
+                                            )}
+                                            <Typography variant="body1" sx={{ fontWeight: 700, flex: 1 }}>{d.periodo}</Typography>
+                                            {d.vencida && <Chip size="small" label="Vencida" sx={{ height: 20, ...chipEstado('Vencida') }} />}
+                                        </Box>
+                                        {[
+                                            ['Expensa', formatBs(d.deudaOriginal)],
+                                            d.interes > 0 && ['Mora', `+ ${formatBs(d.interes)}`, '#D9534F'],
+                                            d.multa > 0 && ['Multa', `+ ${formatBs(d.multa)}`, '#B23B37'],
+                                            d.pagado > 0 && ['Pagado', `− ${formatBs(d.pagado)}`, '#2E9D78'],
+                                        ].filter(Boolean).map(([k, v, c]) => (
+                                            <Box key={k} sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5 }}>
+                                                <Typography variant="body2" color="text.secondary">{k}</Typography>
+                                                <Typography variant="body2" sx={{ fontWeight: 600, color: c }}>{v}</Typography>
+                                            </Box>
+                                        ))}
+                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 0.75, pt: 0.75, borderTop: '1px dashed #CFDCEA' }}>
+                                            <Typography variant="body2" sx={{ fontWeight: 700 }}>Debe {formatBs(d.pendiente)}</Typography>
+                                            <Button size="small" startIcon={<VisibilityOutlinedIcon />} onClick={() => setDetalle(d.expensaId)}>Detalle</Button>
+                                        </Box>
+                                    </Box>
+                                ))}
+                            </Box>
+                        ) : (
                         <Box sx={{ overflowX: 'auto' }}>
                             <Table size="small" sx={{ minWidth: 560, '& td': { whiteSpace: 'nowrap' } }}>
                                 <TableHead>
@@ -225,6 +258,7 @@ export default function MisPagos() {
                                 </TableBody>
                             </Table>
                         </Box>
+                        )}
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap', mt: 2, p: 2, bgcolor: '#F1F5FA', borderRadius: 2 }}>
                             <Box>
                                 <Typography variant="caption" color="text.secondary">{sit.hayVencida ? 'Total a pagar' : 'A pagar (periodos elegidos)'}</Typography>
@@ -252,6 +286,26 @@ export default function MisPagos() {
                 <Typography variant="h3" sx={{ fontSize: '1.1rem', fontWeight: 700, mb: 1 }}>Mis pagos con QR y solicitudes</Typography>
                 {misQr.length === 0 && misSolicitudes.length === 0 ? (
                     <Typography variant="body2" color="text.secondary">Todavía no enviaste pagos con QR ni solicitudes.</Typography>
+                ) : movil ? (
+                    <Box sx={{ display: 'grid', gap: 1 }}>
+                        {[...misQr.map((p) => ({
+                            id: p.id, fecha: p.fecha, monto: p.monto, estado: p.estado, motivo: p.motivo,
+                            texto: p.concepto === 'Cuota' ? `Cuota ${p.cuotaNumero} del plan ${p.planId}` : `Expensas: ${(p.periodos || []).join(', ')}`,
+                        })), ...misSolicitudes.map((x) => ({
+                            id: x.id, fecha: x.fecha, monto: x.deuda, estado: x.estado, motivo: x.motivo,
+                            texto: `Solicitud de plan: ${x.nCuotas} cuotas (${x.frecuencia.toLowerCase()})${x.planId ? ` · Plan ${x.planId}` : ''}`,
+                        }))].map((r) => (
+                            <Box key={r.id} sx={{ border: '1px solid #E4E7EB', borderRadius: 2, p: 1.5 }}>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>{r.id} · {r.fecha}</Typography>
+                                    <Chip size="small" label={r.estado} sx={{ height: 20, ...chipEstado(r.estado) }} />
+                                </Box>
+                                <Typography variant="body2" color="text.secondary">{r.texto}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>{formatBs(r.monto)}</Typography>
+                                {r.motivo && <Typography variant="caption" color="error">{r.motivo}</Typography>}
+                            </Box>
+                        ))}
+                    </Box>
                 ) : (
                     <Box sx={{ overflowX: 'auto' }}>
                         <Table size="small" sx={{ minWidth: 560, '& td': { whiteSpace: 'nowrap' } }}>
@@ -300,6 +354,22 @@ export default function MisPagos() {
                 <Typography variant="h3" sx={{ fontSize: '1.1rem', fontWeight: 700, mb: 1 }}>Pagos registrados</Typography>
                 {misPagos.length === 0 ? (
                     <Typography variant="body2" color="text.secondary">Todavía no hay pagos registrados.</Typography>
+                ) : movil ? (
+                    <Box sx={{ display: 'grid', gap: 1 }}>
+                        {misPagos.map((p) => (
+                            <Box key={p.id} sx={{ border: '1px solid #E4E7EB', borderRadius: 2, p: 1.5 }}>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>{p.id} · {p.fecha}</Typography>
+                                    <Chip size="small" label={p.estado} sx={{ height: 20, ...chipEstado(p.estado) }} />
+                                </Box>
+                                <Typography variant="body2" color="text.secondary">{p.periodoAplicado} · {p.medio}</Typography>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 0.5 }}>
+                                    <Typography variant="body1" sx={{ fontWeight: 700 }}>{formatBs(totalPago(p))}</Typography>
+                                    <Button size="small" startIcon={<FileDownloadOutlinedIcon />} onClick={() => descargarComprobante(p)}>Comprobante</Button>
+                                </Box>
+                            </Box>
+                        ))}
+                    </Box>
                 ) : (
                     <Box sx={{ overflowX: 'auto' }}>
                         <Table size="small" sx={{ minWidth: 560, '& td': { whiteSpace: 'nowrap' } }}>

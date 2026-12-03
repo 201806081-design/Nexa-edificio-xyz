@@ -171,7 +171,7 @@ export default function Mantenimiento() {
             </Box>
 
             <Paper sx={{ p: 1.5, borderRadius: 2, mb: 2 }}>
-                <ToggleButtonGroup exclusive value={tab} onChange={(e, v) => v && setTab(v)} sx={{ '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 600, px: 3 } }}>
+                <ToggleButtonGroup exclusive value={tab} onChange={(e, v) => v && setTab(v)} sx={{ maxWidth: '100%', overflowX: 'auto', '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 600, px: { xs: 1.5, md: 3 }, whiteSpace: 'nowrap' } }}>
                     <ToggleButton value="mantenimientos"><BuildCircleOutlinedIcon fontSize="small" sx={{ mr: 1 }} /> Mantenimientos</ToggleButton>
                     <ToggleButton value="inventario"><Inventory2OutlinedIcon fontSize="small" sx={{ mr: 1 }} /> Inventario</ToggleButton>
                 </ToggleButtonGroup>
@@ -180,7 +180,7 @@ export default function Mantenimiento() {
             {tab === 'mantenimientos' && (
                 <>
                     <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                        <ToggleButtonGroup exclusive size="small" value={filtroMant} onChange={(e, v) => v && setFiltroMant(v)}>
+                        <ToggleButtonGroup exclusive size="small" value={filtroMant} onChange={(e, v) => v && setFiltroMant(v)} sx={{ maxWidth: '100%', overflowX: 'auto', '& .MuiToggleButton-root': { whiteSpace: 'nowrap' } }}>
                             {['Pendientes', 'Vencido', 'Próximo', 'Completado', 'Todos'].map((f) => (
                                 <ToggleButton key={f} value={f} sx={{ textTransform: 'none', px: 2 }}>{f}</ToggleButton>
                             ))}

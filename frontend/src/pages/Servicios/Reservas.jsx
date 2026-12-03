@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import {
     Box, Typography, Paper, Button, Chip, Select, MenuItem, TextField, Alert, Snackbar,
     Table, TableHead, TableBody, TableRow, TableCell, Dialog, DialogTitle, DialogContent, DialogActions,
-    ToggleButton, ToggleButtonGroup,
+    ToggleButton, ToggleButtonGroup, useMediaQuery,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EventAvailableIcon from '@mui/icons-material/EventAvailable';
@@ -40,6 +40,7 @@ export default function Reservas() {
     const { user } = useAuth();
     const esResidente = user?.rol === ROLES.RESIDENTE;
     const esAdmin = user?.rol === ROLES.ADMINISTRADOR;
+    const movil = useMediaQuery((t) => t.breakpoints.down('sm'));
     const miDepto = esResidente ? (user?.depto ?? deptoDeUsuario(user)) : null;
 
     const [tick, setTick] = useState(0);
@@ -89,6 +90,31 @@ export default function Reservas() {
     };
     const enviarRechazo = () => {
         try { rechazarReserva(rechazo.id, motivo); setRechazo(null); aviso(`Reserva ${rechazo.id} rechazada. Se le avisó al residente.`, 'info'); } catch (e) { setError(e.message); }
+    };
+
+    // Botones de cada reserva (tabla en escritorio, tarjeta en el celular)
+    const acciones = (r) => {
+        const vigente = ['Pendiente', 'Aprobada'].includes(r.estado) && r.fecha >= hoyIso();
+        return (
+        <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
+            {esAdmin && r.estado === 'Pendiente' && (
+                <>
+                    <Button size="small" variant="contained" color="success"
+                        onClick={() => accion(() => aprobarReserva(r.id), `Reserva ${r.id} aprobada${r.costo > 0 ? ': el costo se cargó a la expensa del mes.' : '.'}`)}>
+                        Aprobar
+                    </Button>
+                    <Button size="small" variant="outlined" color="error" onClick={() => { setRechazo(r); setMotivo(''); setError(''); }}>Rechazar</Button>
+                </>
+            )}
+            {(esResidente || (esAdmin && r.estado === 'Aprobada')) && vigente && (
+                <Button size="small" color="error"
+                    onClick={() => accion(() => cancelarReserva(r.id, { por: esResidente ? 'Residente' : 'Administrador' }), `Reserva ${r.id} cancelada.`)}>
+                    Cancelar
+                </Button>
+            )}
+            {!vigente && r.estado !== 'Pendiente' && '—'}
+        </Box>
+        );
     };
 
     const areaSel = form ? areaPorId(form.area) : null;
@@ -155,7 +181,7 @@ export default function Reservas() {
             </Box>
 
             <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                <ToggleButtonGroup exclusive size="small" value={filtro} onChange={(e, v) => v && setFiltro(v)}>
+                <ToggleButtonGroup exclusive size="small" value={filtro} onChange={(e, v) => v && setFiltro(v)} sx={{ maxWidth: '100%', overflowX: 'auto', '& .MuiToggleButton-root': { whiteSpace: 'nowrap' } }}>
                     {['Todas', 'Pendiente', 'Aprobada', 'Rechazada', 'Cancelada'].map((f) => (
                         <ToggleButton key={f} value={f} sx={{ textTransform: 'none', px: 2 }}>
                             {f}{f === 'Pendiente' && !esResidente && pendientes > 0 ? ` (${pendientes})` : ''}
@@ -167,6 +193,29 @@ export default function Reservas() {
                 )}
             </Box>
 
+            {movil ? (
+                <Box sx={{ display: 'grid', gap: 1.5 }}>
+                    {lista.length === 0 && (
+                        <Paper sx={{ p: 3, borderRadius: 2, textAlign: 'center', color: 'text.secondary' }}>
+                            {esResidente ? 'No tienes reservas con este filtro.' : 'No hay reservas con este filtro.'}
+                        </Paper>
+                    )}
+                    {lista.map((r) => (
+                        <Paper key={r.id} sx={{ p: 2, borderRadius: 2 }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, alignItems: 'center' }}>
+                                <Typography variant="body1" sx={{ fontWeight: 700 }}>{areaPorId(r.area)?.nombre}</Typography>
+                                <Chip size="small" label={r.estado} sx={chipEstado(r.estado)} />
+                            </Box>
+                            <Typography variant="body2">{isoATexto(r.fecha)} · {r.desde} a {r.hasta}</Typography>
+                            <Typography variant="body2" color="text.secondary">
+                                {!esResidente && `Depto ${r.depto} · `}{r.motivo || 'Sin motivo'} · {r.personas} pers.{r.costo > 0 ? ` · ${formatBs(r.costo)}` : ''}
+                            </Typography>
+                            {r.motivoRechazo && <Typography variant="caption" color="text.secondary">{r.motivoRechazo}</Typography>}
+                            <Box sx={{ mt: 1, '& > div': { justifyContent: 'flex-end' } }}>{acciones(r)}</Box>
+                        </Paper>
+                    ))}
+                </Box>
+            ) : (
             <Paper sx={{ borderRadius: 2, overflowX: 'auto' }}>
                 <Table size="small" sx={{ minWidth: 860, '& td': { whiteSpace: 'nowrap' } }}>
                     <TableHead>
@@ -189,7 +238,6 @@ export default function Reservas() {
                                 </TableCell>
                             </TableRow>
                         ) : lista.map((r) => {
-                            const vigente = ['Pendiente', 'Aprobada'].includes(r.estado) && r.fecha >= hoyIso();
                             return (
                                 <TableRow key={r.id}>
                                     <TableCell sx={{ fontWeight: 600, color: 'primary.main' }}>{r.id}</TableCell>
@@ -203,24 +251,7 @@ export default function Reservas() {
                                         {r.motivoRechazo && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', whiteSpace: 'normal' }}>{r.motivoRechazo}</Typography>}
                                     </TableCell>
                                     <TableCell align="center">
-                                        <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
-                                            {esAdmin && r.estado === 'Pendiente' && (
-                                                <>
-                                                    <Button size="small" variant="contained" color="success"
-                                                        onClick={() => accion(() => aprobarReserva(r.id), `Reserva ${r.id} aprobada${r.costo > 0 ? ': el costo se cargó a la expensa del mes.' : '.'}`)}>
-                                                        Aprobar
-                                                    </Button>
-                                                    <Button size="small" variant="outlined" color="error" onClick={() => { setRechazo(r); setMotivo(''); setError(''); }}>Rechazar</Button>
-                                                </>
-                                            )}
-                                            {(esResidente || (esAdmin && r.estado === 'Aprobada')) && vigente && (
-                                                <Button size="small" color="error"
-                                                    onClick={() => accion(() => cancelarReserva(r.id, { por: esResidente ? 'Residente' : 'Administrador' }), `Reserva ${r.id} cancelada.`)}>
-                                                    Cancelar
-                                                </Button>
-                                            )}
-                                            {!vigente && r.estado !== 'Pendiente' && '—'}
-                                        </Box>
+                                        {acciones(r)}
                                     </TableCell>
                                 </TableRow>
                             );
@@ -228,6 +259,7 @@ export default function Reservas() {
                     </TableBody>
                 </Table>
             </Paper>
+            )}
 
             {/* Nueva reserva (residente) */}
             <Dialog open={!!form} onClose={() => setForm(null)} fullWidth maxWidth="sm">
