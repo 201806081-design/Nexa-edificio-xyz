@@ -5,7 +5,7 @@ import RevisaCorreo from '../pages/Auth/RevisaCorreo';
 import CrearNuevaContrasena from '../pages/Auth/CrearNuevaContrasena';
 import ContrasenaActualizada from '../pages/Auth/ContrasenaActualizada';
 import EnlaceVencido from '../pages/Auth/EnlaceVencido';
-import CambiarContrasenaInicial from '../pages/Auth/CambiarContrasenaInicial';
+import CambiarContrasena from '../pages/Auth/CambiarContrasena';
 import MisPagos from '../pages/Finanzas/MisPagos';
 import Recibidos from '../pages/Comunicados/Recibidos';
 import Reservas from '../pages/Servicios/Reservas';
@@ -67,8 +67,8 @@ export default function AppRoutes() {
       <Route path="/restablecer-contrasena" element={<CrearNuevaContrasena />} />
       <Route path="/restablecer-contrasena/listo" element={<ContrasenaActualizada />} />
       <Route path="/enlace-vencido" element={<EnlaceVencido />} />
-      {/* Primer ingreso con la contraseña inicial (1234): debe cambiarla */}
-      <Route path="/cambiar-contrasena" element={<CambiarContrasenaInicial />} />
+      {/* Cambiar la propia contraseña (recomendado si aun usa la inicial 1234; no es obligatorio) */}
+      <Route path="/cambiar-contrasena" element={<CambiarContrasena />} />
 
       <Route path="/dashboard" element={<ProtectedRoute pantalla="inicio"><Dashboard /></ProtectedRoute>} />
       <Route path="/usuarios" element={<ProtectedRoute pantalla="usuarios"><Usuarios /></ProtectedRoute>} />

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Box, Typography, Chip, Paper, ButtonBase } from '@mui/material';
+import { Box, Typography, Chip, Paper, ButtonBase, Alert, Button, Snackbar } from '@mui/material';
 import { keyframes } from '@emotion/react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import EdificioAnimado from './EdificioAnimado';
@@ -79,6 +79,9 @@ function Contador({ valor }) {
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [avisoClaveCerrado, setAvisoClaveCerrado] = useState(false);
+  const [avisoOk, setAvisoOk] = useState(() => location.state?.aviso || '');
   const { user } = useAuth();
   const { puede } = usePermisos();
   const rol = user?.rol ?? 'Consulta';
@@ -90,6 +93,17 @@ export default function Dashboard() {
 
   return (
     <DashboardLayout>
+      {/* Contraseña inicial: puede seguir usandola, solo se le recomienda cambiarla */}
+      {user?.debeCambiarPassword && !avisoClaveCerrado && (
+        <Alert severity="info" sx={{ mb: 2 }} onClose={() => setAvisoClaveCerrado(true)}
+          action={<Button color="inherit" size="small" onClick={() => navigate('/cambiar-contrasena')}>Cambiar ahora</Button>}>
+          Estás usando la contraseña que te dio la administración. Te recomendamos cambiarla por una tuya
+          (también desde <strong>Cambiar contraseña</strong> en el menú).
+        </Alert>
+      )}
+      <Snackbar open={!!avisoOk} autoHideDuration={4000} onClose={() => setAvisoOk('')} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
+        <Alert severity="success" onClose={() => setAvisoOk('')}>{avisoOk}</Alert>
+      </Snackbar>
       {/* Banner de bienvenida */}
       <Box
         sx={{

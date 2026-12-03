@@ -84,7 +84,7 @@ export const crearUsuario = ({ nombres, apellidos, email = '', celular = '', rol
         nombre: `${nombres} ${apellidos}`.trim(),
         email, celular, rol, empleadoId, personaId,
         activo: true, enBackend: false, password: PASSWORD_INICIAL,
-        // Con la contraseña inicial (1234) debe cambiarla al entrar por primera vez
+        // Usa la contraseña inicial (1234): puede entrar igual, pero se le recomienda cambiarla
         debeCambiarPassword: true,
     };
     USUARIOS_MOCK.push(usuario);
@@ -117,11 +117,19 @@ Object.entries(leerPasswords()).forEach(([username, password]) => {
     if (u && !u.enBackend) { u.password = password; u.debeCambiarPassword = false; }
 });
 
-// El propio usuario cambia la contraseña inicial por una suya
-export const cambiarPasswordPropia = (id, nueva) => {
+// Si la cuenta se valida en este navegador (las del backend cambian su clave alla)
+export const puedeCambiarPasswordAqui = (id) => {
+    const u = USUARIOS_MOCK.find((x) => x.id === id);
+    return !!u && !u.enBackend;
+};
+
+// El propio usuario cambia su contraseña (cuando el quiera; se le recomienda si usa la inicial)
+export const cambiarPasswordPropia = (id, nueva, actual) => {
     const u = USUARIOS_MOCK.find((x) => x.id === id);
     if (!u) return 'Usuario no encontrado';
+    if (actual !== undefined && actual !== u.password) return 'La contraseña actual no es correcta.';
     if (nueva === PASSWORD_INICIAL) return 'La nueva contraseña no puede ser la inicial.';
+    if (nueva === u.password) return 'La nueva contraseña debe ser distinta de la actual.';
     u.password = nueva;
     u.debeCambiarPassword = false;
     guardarPasswords({ ...leerPasswords(), [u.username]: nueva });

@@ -208,7 +208,7 @@ export default function Usuarios() {
                   {u.username}
                   {u.debeCambiarPassword && (
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontFamily: 'inherit' }}>
-                      Aún no entró (clave inicial)
+                      Usa la clave inicial
                     </Typography>
                   )}
                 </TableCell>

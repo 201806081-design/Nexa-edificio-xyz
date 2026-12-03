@@ -6,6 +6,8 @@ import {
 import ApartmentIcon from '@mui/icons-material/Apartment';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import LogoutIcon from '@mui/icons-material/Logout';
+import KeyIcon from '@mui/icons-material/Key';
+import { puedeCambiarPasswordAqui } from '../constants/usuariosMock';
 import MenuIcon from '@mui/icons-material/Menu';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
@@ -120,6 +122,12 @@ function ContenidoMenu({ onNavegar }) {
           <ListItemIcon sx={{ color: '#fff', minWidth: 40 }}><AccountCircleIcon /></ListItemIcon>
           <ListItemText primary={rol} />
         </ListItemButton>
+        {puedeCambiarPasswordAqui(user?.id) && (
+          <ListItemButton onClick={(e) => ir(e, '/cambiar-contrasena')} sx={{ borderRadius: 2 }}>
+            <ListItemIcon sx={{ color: '#fff', minWidth: 40 }}><KeyIcon /></ListItemIcon>
+            <ListItemText primary="Cambiar contraseña" />
+          </ListItemButton>
+        )}
         <ListItemButton onClick={logout} sx={{ borderRadius: 2 }}>
           <ListItemIcon sx={{ color: '#fff', minWidth: 40 }}><LogoutIcon /></ListItemIcon>
           <ListItemText primary="Cerrar sesion" />
