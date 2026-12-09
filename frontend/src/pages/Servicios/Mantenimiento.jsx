@@ -17,9 +17,9 @@ import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutlineOutlined';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutlineOutlined';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import { useNavigate } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { useAuth } from '../../hooks/useAuth';
-import { ROLES } from '../../constants/permisos';
 import { MEDIOS_MOVIMIENTO } from '../../constants/movimientosMock';
 import { formatBs } from '../../constants/finanzasMock';
 import { empleadosActivos } from '../../constants/serviciosMock';
@@ -65,7 +65,9 @@ const ITEM_NUEVO = { nombre: '', categoria: 'Equipos', ubicacion: '', cantidad: 
 export default function Mantenimiento() {
     const navigate = useNavigate();
     const { user } = useAuth();
-    const esAdmin = user?.rol === ROLES.ADMINISTRADOR;
+    // Quien tiene el nivel Gestionar de esta pantalla (por defecto, solo el Administrador)
+    const { puedeGestionar } = usePermisos();
+    const esAdmin = puedeGestionar('mantenimiento');
     const por = user?.nombre || 'Administrador';
 
     const [tab, setTab] = useState('mantenimientos');

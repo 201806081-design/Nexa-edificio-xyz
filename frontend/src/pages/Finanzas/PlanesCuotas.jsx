@@ -41,7 +41,8 @@ const ChipEstado = ({ estado }) => (
 );
 
 // Pestaña "Planes de cuotas" de la pantalla Pagos (requisito 5.2)
-export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
+// gestiona = nivel Gestionar de Pagos: sin el, los planes solo se consultan
+export default function PlanesCuotas({ onCrear, onAviso, planInicial = null, gestiona = true }) {
     const [tick, setTick] = useState(0);
     // Se puede abrir con un plan ya abierto (ej. desde Mora e intereses)
     const [verId, setVerId] = useState(() => (PLANES_CUOTAS.some((p) => p.id === planInicial) ? planInicial : null));
@@ -161,7 +162,9 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                 <TableRow>
                                     <TableCell colSpan={10} align="center" sx={{ py: 4 }}>
                                         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Todavia no hay planes de cuotas.</Typography>
+                                        {gestiona && (<>
                                         <Button variant="outlined" onClick={onCrear}>Crear plan de cuotas</Button>
+                                        </>)}
                                     </TableCell>
                                 </TableRow>
                             ) : filas.map((f) => (
@@ -200,7 +203,7 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                     </TableCell>
                                     <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
                                         <Button size="small" onClick={() => abrirDetalle(f.plan.id)}>Ver</Button>
-                                        {f.estado === 'Activo' && (
+                                        {gestiona && f.estado === 'Activo' && (
                                             <Button size="small" variant="contained" onClick={() => abrirPago(f)} sx={{ ml: 0.5 }}>Pagar cuota</Button>
                                         )}
                                     </TableCell>
@@ -299,12 +302,14 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                                             Siguen descontando la deuda. Al transferirlas pasan a la columna "Pagos y anticipos" de Mora e intereses
                                             y queda registrado quien lo hizo, cuando y por que.
                                         </Typography>
+                                        {gestiona && (<>
                                         <TextField fullWidth size="small" label="Motivo" value={motivoTraspaso}
                                             onChange={(e) => { setMotivoTraspaso(e.target.value); setErrorTraspaso(''); }} sx={{ mb: 1, bgcolor: '#fff' }} />
                                         {errorTraspaso && <Alert severity="error" sx={{ mb: 1 }}>{errorTraspaso}</Alert>}
                                         <Button variant="contained" color="warning" onClick={confirmarTraspaso}>
                                             Transferir a pagos y anticipos
                                         </Button>
+                                        </>)}
                                     </Box>
                                 )
                             )}
@@ -315,12 +320,12 @@ export default function PlanesCuotas({ onCrear, onAviso, planInicial = null }) {
                             )}
                         </DialogContent>
                         <DialogActions>
-                            {ver.estado === 'Activo' && (
+                            {gestiona && ver.estado === 'Activo' && (
                                 <Button color="error" onClick={() => setAnularId(ver.plan.id)}>Anular plan</Button>
                             )}
                             <Box sx={{ flex: 1 }} />
                             <Button onClick={() => setVerId(null)}>Cerrar</Button>
-                            {ver.estado === 'Activo' && (
+                            {gestiona && ver.estado === 'Activo' && (
                                 <Button variant="contained" onClick={() => { setVerId(null); abrirPago(ver); }}>Pagar cuota</Button>
                             )}
                         </DialogActions>

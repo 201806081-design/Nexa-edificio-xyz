@@ -14,6 +14,7 @@ import SouthIcon from '@mui/icons-material/South';
 import DragHandleIcon from '@mui/icons-material/DragHandle';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import { useNavigate } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import {
     TIPOS_MOVIMIENTO, CATEGORIAS_FILTRO, libroDiario, resumenFinanciero, enPeriodo,
@@ -73,6 +74,9 @@ const RESUMEN = [
 
 export default function IngresosGastos() {
     const navigate = useNavigate();
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('finanzas.ingresosGastos');
     // Periodos: acumulado, cada mes desde el inicio del sistema y cada año (periodos.js)
     const periodos = useMemo(() => [...periodosConTodos(), ...periodosAnuales()], []);
     const [periodo, setPeriodo] = useState(() => periodos[0] || '');
@@ -128,11 +132,13 @@ export default function IngresosGastos() {
                     sx={{ color: '#1a2733', borderColor: '#cdd8e3', width: { xs: '100%', md: 'auto' } }}>
                     Ver flujo de caja
                 </Button>
+                {gestiona && (<>
                 <Button variant="contained" startIcon={<AddIcon />}
                     onClick={() => navigate('/finanzas/ingresos-gastos/registrar')}
                     sx={{ width: { xs: '100%', md: 'auto' } }}>
                     Registrar movimiento
                 </Button>
+                </>)}
             </Box>
 
             {/* Filtros */}

@@ -16,6 +16,7 @@ import NorthIcon from '@mui/icons-material/North';
 import SouthIcon from '@mui/icons-material/South';
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import {
     ESTADOS_CONCILIACION, TIPOS_MOV_BANCO,
@@ -74,6 +75,9 @@ const fechaEnPeriodo = (fecha, periodoSel) => {
 
 export default function ConciliacionBancaria() {
     const navigate = useNavigate();
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('finanzas.cajaBancos');
     const location = useLocation();
 
     // Periodos: meses cerrados + mes en curso (para seguimiento diario)
@@ -186,10 +190,12 @@ export default function ConciliacionBancaria() {
                     sx={{ color: '#1a2733', borderColor: '#cdd8e3', width: { xs: '100%', md: 'auto' } }}>
                     Volver a caja y bancos
                 </Button>
+                {gestiona && (<>
                 <Button variant="contained" startIcon={<SyncIcon />} onClick={conciliarAuto} disabled={!cuenta}
                     sx={{ width: { xs: '100%', md: 'auto' } }}>
                     Conciliar automaticamente
                 </Button>
+                </>)}
             </Box>
 
             <Alert severity="info" icon={false} sx={{ bgcolor: '#E4EEF5', color: 'text.primary', mb: 2 }}>
@@ -340,13 +346,13 @@ export default function ConciliacionBancaria() {
                                                 <IconButton size="small" color="primary" onClick={() => setVerMov(m)} title="Ver detalle">
                                                     <VisibilityIcon fontSize="small" />
                                                 </IconButton>
-                                                {m.estado === 'Pendiente' && m.sistemaRef && (
+                                                {gestiona && m.estado === 'Pendiente' && m.sistemaRef && (
                                                     <Button variant="contained" size="small" onClick={() => conciliar(m.id)}>Conciliar</Button>
                                                 )}
-                                                {m.estado === 'Pendiente' && !m.sistemaRef && (
+                                                {gestiona && m.estado === 'Pendiente' && !m.sistemaRef && (
                                                     <Button variant="contained" size="small" onClick={() => setAccionMov(m)}>Registrar</Button>
                                                 )}
-                                                {m.estado === 'Alerta' && (
+                                                {gestiona && m.estado === 'Alerta' && (
                                                     <Button variant="contained" size="small" color="error" onClick={() => setAccionMov(m)}>Investigar</Button>
                                                 )}
                                             </Box>

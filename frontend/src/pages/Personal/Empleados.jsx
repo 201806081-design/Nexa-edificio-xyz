@@ -16,6 +16,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import BadgeIcon from '@mui/icons-material/Badge';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import CredencialesDialog from '../../components/CredencialesDialog';
 import { useEnvioCredenciales } from '../../hooks/useEnvioCredenciales';
@@ -93,6 +94,9 @@ const recalcularResumenes = () => {
 };
 
 export default function Empleados() {
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('personal.empleados');
     const [busqueda, setBusqueda] = useState('');
     const [cargo, setCargo] = useState('Todos');
     const [estado, setEstado] = useState('Todos');
@@ -308,6 +312,7 @@ export default function Empleados() {
 
             {/* Barra de acciones (al nivel de Expensas) */}
             <Box sx={{ display: 'flex', gap: 1.5, justifyContent: { xs: 'stretch', md: 'flex-end' }, flexWrap: 'wrap', mb: 2 }}>
+                {gestiona && (<>
                 <Button variant="outlined" startIcon={<SettingsIcon />} onClick={abrirConfig}
                     sx={{ color: '#1a2733', borderColor: '#cdd8e3', width: { xs: '100%', md: 'auto' } }}>
                     Configuracion de salarios
@@ -316,6 +321,7 @@ export default function Empleados() {
                     sx={{ width: { xs: '100%', md: 'auto' } }}>
                     Nuevo empleado
                 </Button>
+                </>)}
             </Box>
 
             {/* Filtros con labels (color gris) */}
@@ -412,15 +418,19 @@ export default function Empleados() {
                     <VisibilityIcon fontSize="small" sx={{ mr: 1, color: '#1F5F8B' }} />
                     Ver detalle
                 </MenuItem>
+                {gestiona && (<>
                 <MenuItem onClick={abrirEditarEstado}>
                     <SwapHorizIcon fontSize="small" sx={{ mr: 1, color: '#B6802A' }} />
                     {filaSel?.estado === 'Activo' ? 'Dar de baja' : 'Reactivar'}
                 </MenuItem>
+                </>)}
+                {gestiona && (<>
                 <MenuItem onClick={abrirEditar}>
                     <EditIcon fontSize="small" sx={{ mr: 1, color: '#1F5F8B' }} />
                     Editar informacion
                 </MenuItem>
-                <Tooltip placement="left"
+                </>)}
+                {gestiona && <Tooltip placement="left"
                     title={filaSel && empleadoTieneHistorial(filaSel.id) ? 'Tiene planilla o pagos: usa "Dar de baja"' : ''}>
                     <span>
                         <MenuItem onClick={abrirEliminar} disabled={!filaSel || empleadoTieneHistorial(filaSel.id)}>
@@ -428,7 +438,7 @@ export default function Empleados() {
                             Eliminar
                         </MenuItem>
                     </span>
-                </Tooltip>
+                </Tooltip>}
             </Menu>
 
             {/* Ficha del empleado: registrar o editar (se monta de nuevo cada vez) */}

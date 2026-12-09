@@ -20,6 +20,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import { useNavigate } from 'react-router-dom';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import {
     PLANILLA_MOCK, PAGOS_PERSONAL_MOCK, RESUMEN_PLANILLA, RESUMEN_PAGOS_PERSONAL,
@@ -68,6 +69,9 @@ const recalcularResumenes = () => {
 
 export default function Planilla() {
     const navigate = useNavigate();
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('personal.planilla');
 
     // Periodos dinamicos: salen de la fecha del sistema. El default es el mas reciente.
     const [tick, setTick] = useState(0);
@@ -334,14 +338,16 @@ export default function Planilla() {
 
             {/* Barra de acciones (al nivel de Expensas) */}
             <Box sx={{ display: 'flex', gap: 1.5, justifyContent: { xs: 'stretch', md: 'flex-end' }, flexWrap: 'wrap', mb: 2 }}>
-                <Button variant="outlined" startIcon={<PlaylistAddIcon />} onClick={() => { setNov(NOV_VACIA); setNovError(''); setNovAbierto(true); }}
+                {gestiona && <Button variant="outlined" startIcon={<PlaylistAddIcon />} onClick={() => { setNov(NOV_VACIA); setNovError(''); setNovAbierto(true); }}
                     sx={{ width: { xs: '100%', md: 'auto' } }}>
                     Anticipos y descuentos del mes
-                </Button>
+                </Button>}
+                {gestiona && (<>
                 <Button variant="contained" startIcon={<AddIcon />} onClick={abrirGenerar}
                     sx={{ width: { xs: '100%', md: 'auto' } }}>
                     Generar planilla
                 </Button>
+                </>)}
             </Box>
 
             {/* Tarjetas de resumen (reactivas al periodo seleccionado) */}
@@ -481,19 +487,19 @@ export default function Planilla() {
                     <VisibilityIcon fontSize="small" sx={{ mr: 1, color: '#1F5F8B' }} />
                     Ver detalle
                 </MenuItem>
-                {filaSel?.estado !== 'Pagada' && (
+                {gestiona && filaSel?.estado !== 'Pagada' && (
                     <MenuItem onClick={abrirAnticipo}>
                         <SavingsIcon fontSize="small" sx={{ mr: 1, color: '#B6802A' }} />
                         Editar anticipo
                     </MenuItem>
                 )}
-                {filaSel?.estado !== 'Pagada' && (
+                {gestiona && filaSel?.estado !== 'Pagada' && (
                     <MenuItem onClick={abrirDescuento}>
                         <ReceiptLongIcon fontSize="small" sx={{ mr: 1, color: '#D9534F' }} />
                         Editar descuento
                     </MenuItem>
                 )}
-                {filaSel?.estado !== 'Pagada' && (
+                {gestiona && filaSel?.estado !== 'Pagada' && (
                     <MenuItem onClick={irAPagar}>
                         <PaidIcon fontSize="small" sx={{ mr: 1, color: '#2E9D78' }} />
                         Pagar

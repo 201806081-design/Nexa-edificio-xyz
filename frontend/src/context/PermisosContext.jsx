@@ -1,6 +1,7 @@
 import { createContext, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { obtenerPermisos, guardarPermisosDeRol } from '../services/permisosService';
+import { claveGestion } from '../constants/permisos';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const PermisosContext = createContext(null);
@@ -28,13 +29,19 @@ export function PermisosProvider({ children }) {
     [permisos, user],
   );
 
+  // ¿Puede hacer las acciones de administracion de esta pantalla? (nivel Gestionar)
+  const puedeGestionar = useCallback(
+    (clave) => !!user && (permisos?.[user.rol] ?? []).includes(claveGestion(clave)),
+    [permisos, user],
+  );
+
   const guardarRol = async (rol, pantallas) => {
     const guardados = await guardarPermisosDeRol(rol, pantallas);
     setPermisos((p) => ({ ...p, [rol]: guardados }));
     return guardados;
   };
 
-  const value = { permisos, cargando: autenticado && permisos === null, error, puede, guardarRol };
+  const value = { permisos, cargando: autenticado && permisos === null, error, puede, puedeGestionar, guardarRol };
 
   return <PermisosContext.Provider value={value}>{children}</PermisosContext.Provider>;
 }

@@ -13,6 +13,7 @@ import PersonAddAltOutlinedIcon from '@mui/icons-material/PersonAddAltOutlined';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import ReplayIcon from '@mui/icons-material/Replay';
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { useAuth } from '../../hooks/useAuth';
 import { ROLES } from '../../constants/permisos';
@@ -47,7 +48,9 @@ const ESTADOS_AYUDA = [
 export default function Incidentes() {
     const { user } = useAuth();
     const esResidente = user?.rol === ROLES.RESIDENTE;
-    const esAdmin = user?.rol === ROLES.ADMINISTRADOR;
+    // Quien tiene el nivel Gestionar de esta pantalla (por defecto, solo el Administrador)
+    const { puedeGestionar } = usePermisos();
+    const esAdmin = puedeGestionar('incidentes');
     const movil = useMediaQuery((t) => t.breakpoints.down('sm'));
     const miDepto = esResidente ? (user?.depto ?? deptoDeUsuario(user)) : null;
 

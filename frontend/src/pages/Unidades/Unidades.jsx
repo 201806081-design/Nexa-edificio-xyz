@@ -15,6 +15,7 @@ import ApartmentIcon from '@mui/icons-material/Apartment';
 import PlaceIcon from '@mui/icons-material/Place';
 import PersonIcon from '@mui/icons-material/Person';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { UNIDADES_MOCK, CATEGORIAS_DEPTO, eliminarUnidad } from '../../constants/unidadesMock';
 import { nombreCompleto } from '../../constants/copropietariosMock';
@@ -67,6 +68,9 @@ function Asociacion({ unidad }) {
 
 export default function Unidades() {
     const navigate = useNavigate();
+    // Nivel Gestionar de la pantalla: sin el, solo se consulta
+    const { puedeGestionar } = usePermisos();
+    const gestiona = puedeGestionar('unidades');
     const location = useLocation();
     const [aviso, setAviso] = useState(() => (location.state?.mensaje ? { tipo: 'success', texto: location.state.mensaje } : null));
     const [pestana, setPestana] = useState('Todas');
@@ -114,6 +118,7 @@ export default function Unidades() {
             </Typography>
 
             <Box sx={{ display: 'flex', gap: 1.5, justifyContent: { xs: 'stretch', md: 'flex-end' }, flexDirection: { xs: 'column', md: 'row' }, mb: 2 }}>
+                {gestiona && (<>
                 <Button variant="outlined" startIcon={<CategoryIcon />} onClick={abrirTipos}
                     sx={{ width: { xs: '100%', md: 'auto' } }}>
                     Tipos de departamento
@@ -126,6 +131,7 @@ export default function Unidades() {
                 >
                     Registrar unidad
                 </Button>
+                </>)}
             </Box>
 
             {aviso && <Alert severity={aviso.tipo} onClose={() => setAviso(null)} sx={{ mb: 2 }}>{aviso.texto}</Alert>}
@@ -187,21 +193,25 @@ export default function Unidades() {
                                             <VisibilityIcon />
                                         </IconButton>
                                     </Tooltip>
+                                    {gestiona && (<>
                                     <Tooltip title="Editar">
                                         <IconButton color="primary" onClick={() => editar(u.id)}>
                                             <EditIcon />
                                         </IconButton>
                                     </Tooltip>
+                                    </>)}
                                     {u.tipo === 'Departamento' && (
                                         <IconButton color="primary" onClick={() => verHistorial(u.id)} title="Ver historial de ocupantes">
                                             <HistoryIcon />
                                         </IconButton>
                                     )}
+                                    {gestiona && (<>
                                     <Tooltip title="Eliminar">
                                         <IconButton color="error" onClick={() => setEliminando(u)}>
                                             <DeleteIcon />
                                         </IconButton>
                                     </Tooltip>
+                                    </>)}
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -239,17 +249,21 @@ export default function Unidades() {
                             <IconButton color="primary" onClick={() => verDetalle(u.id)} title="Ver detalle">
                                 <VisibilityIcon />
                             </IconButton>
+                            {gestiona && (<>
                             <IconButton color="primary" onClick={() => editar(u.id)} title="Editar">
                                 <EditIcon />
                             </IconButton>
+                            </>)}
                             {u.tipo === 'Departamento' && (
                                 <IconButton color="primary" onClick={() => verHistorial(u.id)} title="Ver historial de ocupantes">
                                     <HistoryIcon />
                                 </IconButton>
                             )}
+                            {gestiona && (<>
                             <IconButton color="error" onClick={() => setEliminando(u)} title="Eliminar">
                                 <DeleteIcon />
                             </IconButton>
+                            </>)}
                         </Box>
                     </Paper>
                 ))}

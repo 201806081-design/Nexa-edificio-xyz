@@ -20,6 +20,7 @@ import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import CloseIcon from '@mui/icons-material/Close';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import {
     COMUNICADOS_MOCK, ESTADOS_COMUNICADO, calcularResumenComunicados,
@@ -49,6 +50,9 @@ const iconoCanal = (id) => {
 
 export default function Enviados() {
     const navigate = useNavigate();
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('comunicados.enviados');
     const location = useLocation();
     const [snack, setSnack] = useState({ open: false, msg: '', sev: 'success' });
 
@@ -156,10 +160,12 @@ export default function Enviados() {
                     Historial de avisos del edificio.
                 </Typography>
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    {gestiona && (<>
                     <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/comunicados/elaborar')}
                         sx={{ width: { xs: '100%', md: 'auto' } }}>
                         Nuevo comunicado
                     </Button>
+                    </>)}
                 </Box>
             </Box>
 
@@ -278,10 +284,10 @@ export default function Enviados() {
                 <MenuItem onClick={verDetalle}>
                     <VisibilityIcon fontSize="small" sx={{ mr: 1 }} /> Ver detalle
                 </MenuItem>
-                <MenuItem onClick={reenviar} disabled={menuRow?.estado === 'Programado'}>
+                {gestiona && <MenuItem onClick={reenviar} disabled={menuRow?.estado === 'Programado'}>
                     <ReplayIcon fontSize="small" sx={{ mr: 1 }} /> Reenviar
-                </MenuItem>
-                {menuRow?.estado === 'Programado' && (
+                </MenuItem>}
+                {gestiona && menuRow?.estado === 'Programado' && (
                     <MenuItem onClick={cancelarProgramado} sx={{ color: '#D9534F' }}>
                         <CancelIcon fontSize="small" sx={{ mr: 1 }} /> Cancelar envio
                     </MenuItem>

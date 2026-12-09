@@ -15,6 +15,7 @@ import SavingsIcon from '@mui/icons-material/Savings';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import PlanesCuotas from './PlanesCuotas';
 import PorConfirmar from './PorConfirmar';
@@ -172,6 +173,9 @@ const ExpensaCard = ({ periodo, base, agua, m3Agua, mora, mesesMora, total, paga
 
 export default function Pagos() {
     const navigate = useNavigate();
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('finanzas.pagos');
     const location = useLocation();
     // Se puede abrir en una pestaña (ej. al volver de Crear plan de cuotas)
     const [tab, setTab] = useState(() => location.state?.tab || 'expensas');
@@ -290,21 +294,21 @@ export default function Pagos() {
             </Typography>
 
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: { xs: 'stretch', md: 'flex-end' }, mb: 2 }}>
-                {tab === 'expensas' && (
+                {gestiona && tab === 'expensas' && (
                     <Button variant="contained" startIcon={<AddIcon />}
                         onClick={() => navigate('/finanzas/pagos/registrar')}
                         sx={{ width: { xs: '100%', md: 'auto' } }}>
                         Registrar pago
                     </Button>
                 )}
-                {tab === 'anticipados' && (
+                {gestiona && tab === 'anticipados' && (
                     <Button variant="contained" startIcon={<AddIcon />}
                         onClick={() => navigate('/finanzas/pagos/anticipo')}
                         sx={{ width: { xs: '100%', md: 'auto' } }}>
                         Registrar anticipo
                     </Button>
                 )}
-                {tab === 'cuotas' && (
+                {gestiona && tab === 'cuotas' && (
                     <Button variant="contained" startIcon={<AddIcon />}
                         onClick={() => navigate('/finanzas/pagos/plan-cuotas')}
                         sx={{ width: { xs: '100%', md: 'auto' } }}>
@@ -327,7 +331,7 @@ export default function Pagos() {
             </Paper>
 
             {tab === 'porConfirmar' && (
-                <PorConfirmar onCambio={(msg, sev) => { setSnack({ open: true, msg, sev }); setTick((t) => t + 1); }} />
+                <PorConfirmar gestiona={gestiona} onCambio={(msg, sev) => { setSnack({ open: true, msg, sev }); setTick((t) => t + 1); }} />
             )}
 
             {tab === 'expensas' && (
@@ -829,6 +833,7 @@ export default function Pagos() {
 
             {tab === 'cuotas' && (
                 <PlanesCuotas
+                    gestiona={gestiona}
                     planInicial={planAbrir ?? location.state?.verPlan ?? null}
                     onCrear={() => navigate('/finanzas/pagos/plan-cuotas')}
                     onAviso={({ msg, sev }) => setSnack({ open: true, msg, sev })}

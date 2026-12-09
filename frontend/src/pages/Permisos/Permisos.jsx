@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import {
-  Typography, Paper, Tabs, Tab, Checkbox, Button, Box, Tooltip, Alert, Snackbar, Divider,
+  Typography, Paper, Tabs, Tab, Checkbox, Button, Box, Tooltip, Alert, Snackbar, Divider, FormControlLabel,
 } from '@mui/material';
 import LockIcon from '@mui/icons-material/Lock';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { usePermisos } from '../../hooks/usePermisos';
-import { ROLES, GRUPOS, esPermisoFijo, pantallasDeRol } from '../../constants/permisos';
+import {
+  ROLES, GRUPOS, esPermisoFijo, pantallasDeRol, esGestionable, claveGestion, rolPuedeGestionar,
+} from '../../constants/permisos';
 
 const LISTA_ROLES = Object.values(ROLES);
 
@@ -18,7 +20,9 @@ const motivoFijo = (rol, clave) => {
 const mismaLista = (a = [], b = []) => a.length === b.length && a.every((c) => b.includes(c));
 
 export default function Permisos() {
-  const { permisos, guardarRol } = usePermisos();
+  const { permisos, guardarRol, puedeGestionar } = usePermisos();
+  // Solo quien gestiona "Permisos por rol" puede cambiarlos (el Administrador); los demas solo ven
+  const editable = puedeGestionar('permisos');
   const [tab, setTab] = useState(0);
   const rol = LISTA_ROLES[tab];
 
@@ -30,11 +34,23 @@ export default function Permisos() {
   const seleccion = borrador[rol] ?? [];
   const hayCambios = (r) => !mismaLista(borrador[r], permisos?.[r]);
 
+  // Ver: al quitarlo tambien se quita Gestionar. Gestionar: al marcarlo tambien se marca Ver.
   const marcar = (claves, activar) => {
     const editables = claves.filter((c) => !esPermisoFijo(rol, c));
     setBorrador((b) => {
       const actual = new Set(b[rol] ?? []);
-      editables.forEach((c) => (activar ? actual.add(c) : actual.delete(c)));
+      editables.forEach((c) => {
+        if (activar) actual.add(c);
+        else { actual.delete(c); actual.delete(claveGestion(c)); }
+      });
+      return { ...b, [rol]: [...actual] };
+    });
+  };
+  const marcarGestion = (clave, activar) => {
+    if (esPermisoFijo(rol, claveGestion(clave))) return;
+    setBorrador((b) => {
+      const actual = new Set(b[rol] ?? []);
+      if (activar) { actual.add(claveGestion(clave)); actual.add(clave); } else actual.delete(claveGestion(clave));
       return { ...b, [rol]: [...actual] };
     });
   };
@@ -60,7 +76,7 @@ export default function Permisos() {
         Permisos por rol
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Elige que pantallas puede ver cada rol. Al guardar, el menu y los accesos de ese rol se actualizan.
+        Elige que pantallas puede ver cada rol y en cuales puede gestionar. Al guardar, el menu y los accesos de ese rol se actualizan.
       </Typography>
 
       <Paper sx={{ borderRadius: 3, overflow: 'hidden' }}>
@@ -80,6 +96,15 @@ export default function Permisos() {
             </Alert>
           )}
 
+          {rolPuedeGestionar(rol) && rol !== ROLES.ADMINISTRADOR && (
+            <Alert severity="info" icon={false} sx={{ mb: 2, bgcolor: '#E4EEF5', color: 'text.primary' }}>
+              <strong>Ver</strong>: entra a la pantalla y consulta. <strong>Gestionar</strong>: además puede hacer las acciones
+              de esa pantalla (generar expensas, registrar pagos, editar, eliminar, aprobar...). {rol} empieza solo con Ver.
+            </Alert>
+          )}
+          {!editable && (
+            <Alert severity="warning" sx={{ mb: 2 }}>Solo el Administrador puede cambiar los permisos. Aquí solo puedes verlos.</Alert>
+          )}
           {rol === ROLES.ADMINISTRADOR && (
             <Alert severity="info" sx={{ mb: 2 }}>
               El Administrador tiene todos los permisos por defecto y no se pueden cambiar.
@@ -98,7 +123,7 @@ export default function Permisos() {
                   <Checkbox
                     checked={marcadas === claves.length}
                     indeterminate={marcadas > 0 && marcadas < claves.length}
-                    disabled={todasFijas}
+                    disabled={todasFijas || !editable}
                     onChange={(e) => marcar(claves, e.target.checked)}
                     slotProps={{ input: { 'aria-label': `Todas las pantallas de ${grupo}` } }}
                   />
@@ -112,7 +137,7 @@ export default function Permisos() {
                     <Box key={p.clave} sx={{ display: 'flex', alignItems: 'center', pl: { xs: 1, sm: 3 }, py: 0.25, borderBottom: '1px solid #EEF2F7' }}>
                       <Checkbox
                         checked={seleccion.includes(p.clave)}
-                        disabled={fijo}
+                        disabled={fijo || !editable}
                         onChange={(e) => marcar([p.clave], e.target.checked)}
                         slotProps={{ input: { 'aria-label': p.nombre } }}
                       />
@@ -120,6 +145,19 @@ export default function Permisos() {
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>{p.nombre}</Typography>
                         <Typography variant="caption" color="text.secondary">{p.descripcion}</Typography>
                       </Box>
+                      {esGestionable(p.clave) && rolPuedeGestionar(rol) && (
+                        <FormControlLabel
+                          sx={{ ml: 1, mr: 0, flexShrink: 0 }}
+                          label={<Typography variant="caption" sx={{ fontWeight: 600 }}>Gestionar</Typography>}
+                          control={(
+                            <Checkbox size="small"
+                              checked={seleccion.includes(claveGestion(p.clave))}
+                              disabled={esPermisoFijo(rol, claveGestion(p.clave)) || !editable}
+                              onChange={(e) => marcarGestion(p.clave, e.target.checked)}
+                              slotProps={{ input: { 'aria-label': `Gestionar ${p.nombre}` } }} />
+                          )}
+                        />
+                      )}
                       {fijo && (
                         <Tooltip title={motivoFijo(rol, p.clave)}>
                           <LockIcon fontSize="small" sx={{ color: 'text.secondary', ml: 1 }} />
@@ -133,10 +171,10 @@ export default function Permisos() {
           })}
 
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, mt: 3, flexWrap: 'wrap' }}>
-            <Button variant="outlined" onClick={descartar} disabled={!hayCambios(rol) || guardando}>
+            <Button variant="outlined" onClick={descartar} disabled={!editable || !hayCambios(rol) || guardando}>
               Descartar cambios
             </Button>
-            <Button variant="contained" onClick={guardar} disabled={!hayCambios(rol) || guardando}>
+            <Button variant="contained" onClick={guardar} disabled={!editable || !hayCambios(rol) || guardando}>
               {guardando ? 'Guardando...' : `Guardar permisos de ${rol}`}
             </Button>
           </Box>

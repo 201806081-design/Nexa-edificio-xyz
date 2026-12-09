@@ -10,6 +10,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import { useNavigate } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { useAuth } from '../../hooks/useAuth';
 import { ROLES } from '../../constants/permisos';
@@ -33,7 +34,9 @@ const diaLargo = (iso) => {
 export default function Agenda() {
     const navigate = useNavigate();
     const { user } = useAuth();
-    const esAdmin = user?.rol === ROLES.ADMINISTRADOR;
+    // Quien tiene el nivel Gestionar de esta pantalla (por defecto, solo el Administrador)
+    const { puedeGestionar } = usePermisos();
+    const esAdmin = puedeGestionar('agenda');
     const esResidente = user?.rol === ROLES.RESIDENTE;
     const opts = { rol: user?.rol, depto: esResidente ? (user?.depto ?? deptoDeUsuario(user)) : null };
 

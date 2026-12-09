@@ -19,6 +19,7 @@ import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import LocalOfferIcon from '@mui/icons-material/LocalOffer';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import {
     ESTADOS_EXPENSA, DEPARTAMENTOS_FILTRO, EXPENSAS_MOCK, DEPARTAMENTOS_ACTIVOS,
@@ -44,6 +45,9 @@ export default function Expensas() {
     const { user } = useAuth();
     const esResidente = user?.rol === ROLES.RESIDENTE;
     const miDepto = esResidente ? (user?.depto ?? deptoDeUsuario(user)) : null;
+    // Nivel Gestionar de la pantalla: sin el, solo se consulta
+    const { puedeGestionar } = usePermisos();
+    const gestiona = puedeGestionar('finanzas.expensas');
 
     // Periodos dinamicos (igual que Personal): solo meses ya cerrados.
     const [tick, setTick] = useState(0);
@@ -336,6 +340,7 @@ export default function Expensas() {
             </Alert>
 
             {/* Botones top-right: Configuracion intereses + Generar expensa */}
+            {gestiona && (<>
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: { xs: 'stretch', md: 'flex-end' }, mb: 2 }}>
                 <Button variant="outlined" startIcon={<SettingsOutlinedIcon />}
                     onClick={() => navigate('/finanzas/configuracion')}
@@ -352,6 +357,7 @@ export default function Expensas() {
                     Generar expensa
                 </Button>
             </Box>
+            </>)}
 
             {/* KPIs */}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 2, mb: 2 }}>
@@ -467,7 +473,7 @@ export default function Expensas() {
                                         </TableCell>
                                         <TableCell><Chip label={estadoVisibleExpensa(r)} size="small" sx={estadoChipSx(estadoVisibleExpensa(r))} /></TableCell>
                                         <TableCell align="center">
-                                            {pendiente && esResidente ? (
+                                            {pendiente && (esResidente || !gestiona) ? (
                                                 <Tooltip title="La administración todavía no registró el agua">
                                                     <Typography variant="caption" color="text.secondary">Sin agua</Typography>
                                                 </Tooltip>
@@ -529,20 +535,20 @@ export default function Expensas() {
                     <VisibilityOutlinedIcon fontSize="small" sx={{ mr: 1, color: '#1F5F8B' }} />
                     Ver detalle
                 </MenuItem>
-                {!esResidente && filaSel?.estado !== 'Pagada' && edicionFila.puede && (
+                {gestiona && filaSel?.estado !== 'Pagada' && edicionFila.puede && (
                     <MenuItem onClick={() => abrirAgua(filaSel)}>
                         <OpacityIcon fontSize="small" sx={{ mr: 1, color: '#1F5F8B' }} />
                         Editar agua
                     </MenuItem>
                 )}
-                {!esResidente && filaSel?.estado !== 'Pagada' && edicionFila.puede && (
+                {gestiona && filaSel?.estado !== 'Pagada' && edicionFila.puede && (
                     <MenuItem onClick={abrirExtras}>
                         <LocalOfferIcon fontSize="small" sx={{ mr: 1, color: '#B6802A' }} />
                         Editar gastos extras
                     </MenuItem>
                 )}
                 {/* Agua y extras se editan solo sin pagos y hasta la fecha de vencimiento */}
-                {!esResidente && filaSel?.estado !== 'Pagada' && !edicionFila.puede && (
+                {gestiona && filaSel?.estado !== 'Pagada' && !edicionFila.puede && (
                     <MenuItem disabled sx={{ whiteSpace: 'normal', maxWidth: 280, '&.Mui-disabled': { opacity: 1 } }}>
                         <Typography variant="caption" color="text.secondary">
                             <strong>Agua y gastos extras bloqueados.</strong> {edicionFila.motivo}
@@ -555,7 +561,7 @@ export default function Expensas() {
                         Pagar con QR
                     </MenuItem>
                 )}
-                {!esResidente && filaSel?.estado === 'Lista' && (
+                {gestiona && filaSel?.estado === 'Lista' && (
                     <MenuItem onClick={irARegistrarPago}>
                         <PaidIcon fontSize="small" sx={{ mr: 1, color: '#2E9D78' }} />
                         Registrar pago
