@@ -10,6 +10,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import Switch from '@mui/material/Switch';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { useAuth } from '../../hooks/useAuth';
 import { ROLES } from '../../constants/permisos';
@@ -39,7 +40,9 @@ const ordenar = (a, b) => (b.fecha + b.desde).localeCompare(a.fecha + a.desde);
 export default function Reservas() {
     const { user } = useAuth();
     const esResidente = user?.rol === ROLES.RESIDENTE;
-    const esAdmin = user?.rol === ROLES.ADMINISTRADOR;
+    // Quien tiene el nivel Gestionar de esta pantalla (por defecto, solo el Administrador)
+    const { puedeGestionar } = usePermisos();
+    const esAdmin = puedeGestionar('reservas');
     const movil = useMediaQuery((t) => t.breakpoints.down('sm'));
     const miDepto = esResidente ? (user?.depto ?? deptoDeUsuario(user)) : null;
 

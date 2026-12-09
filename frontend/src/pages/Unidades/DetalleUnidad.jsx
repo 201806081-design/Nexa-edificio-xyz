@@ -2,6 +2,7 @@ import { Box, Typography, Button, Chip, Alert, Divider } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import HistoryIcon from '@mui/icons-material/History';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { UNIDADES_MOCK } from '../../constants/unidadesMock';
 import {
@@ -28,6 +29,9 @@ const nombreDe = (id, vacio) => (personaPorId(id) ? nombreCompleto(personaPorId(
 
 export default function DetalleUnidad() {
     const navigate = useNavigate();
+    // Nivel Gestionar de la pantalla: sin el, solo se consulta
+    const { puedeGestionar } = usePermisos();
+    const gestiona = puedeGestionar('unidades');
     const { id } = useParams();
     const location = useLocation();
     const mensaje = location.state?.mensaje;
@@ -123,11 +127,13 @@ export default function DetalleUnidad() {
                             Ver historial
                         </Button>
                     )}
+                    {gestiona && (<>
                     <Button variant="contained" startIcon={<EditIcon />}
                         onClick={() => navigate(`/unidades/${unidad.id}/editar`)}
                         sx={{ width: { xs: '100%', md: 'auto' } }}>
                         Editar datos
                     </Button>
+                    </>)}
                 </Box>
             </Box>
         </DashboardLayout>

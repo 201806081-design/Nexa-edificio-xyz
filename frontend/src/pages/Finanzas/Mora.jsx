@@ -16,6 +16,7 @@ import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import PaidIcon from '@mui/icons-material/Paid';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import CampoInteresMora from '../../components/CampoInteresMora';
 import {
@@ -152,6 +153,9 @@ export default function Mora() {
     const { user } = useAuth();
     const esResidente = user?.rol === ROLES.RESIDENTE;
     const miDepto = esResidente ? (user?.depto ?? deptoDeUsuario(user)) : null;
+    // Nivel Gestionar de la pantalla: sin el, solo se consulta
+    const { puedeGestionar } = usePermisos();
+    const gestiona = puedeGestionar('finanzas.mora');
     const [config, setConfig] = useState({ ...CONFIG_MORA });
     // El dia de vencimiento es compartido con Configuracion financiera de Expensas.
     const [diaVencimiento, setDiaVencimiento] = useState(REGLAS_PERIODO.diaVencimiento);
@@ -321,7 +325,7 @@ export default function Mora() {
                         <DatoRegla etiqueta="Dia de vencimiento" valor={textoDiaVencimiento(diaVencimiento)}
                             icon={<CalendarMonthIcon />} color="#2E9D78" bg="#E4F4EE" />
                     </Box>
-                    {!esResidente && <Button variant="outlined" startIcon={<SettingsIcon />} onClick={abrirConfig}
+                    {gestiona && <Button variant="outlined" startIcon={<SettingsIcon />} onClick={abrirConfig}
                         sx={{ color: '#1a2733', borderColor: '#cdd8e3', width: { xs: '100%', md: 'auto' }, flexShrink: 0 }}>
                         Configurar mora
                     </Button>}
@@ -480,7 +484,7 @@ export default function Mora() {
                     <Button variant="contained" startIcon={<PaidIcon />} onClick={() => navigate('/finanzas/mis-pagos')} sx={{ width: { xs: '100%', md: 'auto' } }}>
                         Pagar o solicitar plan de cuotas
                     </Button>
-                ) : (
+                ) : gestiona && (
                     <Button variant="contained" onClick={() => setOpenActualizar(true)} sx={{ width: { xs: '100%', md: 'auto' } }}>
                         Actualizar intereses
                     </Button>
@@ -724,12 +728,12 @@ export default function Mora() {
                     <VisibilityIcon fontSize="small" sx={{ mr: 1, color: '#1F5F8B' }} />
                     Ver detalle
                 </MenuItem>
-                <MenuItem onClick={irARegistrarPago}>
+                {(esResidente || gestiona || filaSel?.planId) && <MenuItem onClick={irARegistrarPago}>
                     <PaidIcon fontSize="small" sx={{ mr: 1, color: '#2E9D78' }} />
                     {esResidente
                         ? (filaSel?.planId ? 'Ver mi plan de cuotas' : 'Pagar o solicitar plan de cuotas')
                         : (filaSel?.planId ? 'Ver plan de cuotas' : 'Registrar pago')}
-                </MenuItem>
+                </MenuItem>}
             </Menu>
 
             <Snackbar open={!!exitoMsg} autoHideDuration={3000} onClose={() => setExitoMsg('')}

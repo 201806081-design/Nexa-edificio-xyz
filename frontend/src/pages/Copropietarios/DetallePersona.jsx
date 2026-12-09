@@ -1,6 +1,7 @@
 import { Box, Typography, Button, Chip, Alert, Divider } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { COPROPIETARIOS_MOCK, inmueblesDePersona } from '../../constants/copropietariosMock';
 import {
@@ -24,6 +25,9 @@ function chipSx(tipo) {
 
 export default function DetallePersona() {
   const navigate = useNavigate();
+  // Nivel Gestionar de la pantalla: sin el, solo se consulta
+  const { puedeGestionar } = usePermisos();
+  const gestiona = puedeGestionar('copropietarios');
   const { id } = useParams();
   const location = useLocation();
   // Mensaje de exito solo si viene de registrar/editar
@@ -134,11 +138,13 @@ export default function DetallePersona() {
             sx={{ width: { xs: '100%', md: 'auto' } }}>
             Volver a la lista
           </Button>
+          {gestiona && (<>
           <Button variant="contained" startIcon={<EditIcon />}
             onClick={() => navigate(`/copropietarios/${persona.id}/editar`)}
             sx={{ width: { xs: '100%', md: 'auto' } }}>
             Editar datos
           </Button>
+          </>)}
         </Box>
       </Box>
     </DashboardLayout>

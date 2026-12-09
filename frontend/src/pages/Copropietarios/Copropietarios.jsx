@@ -13,6 +13,7 @@ import PhoneIcon from '@mui/icons-material/Phone';
 import ApartmentIcon from '@mui/icons-material/Apartment';
 import HomeIcon from '@mui/icons-material/Home';
 import { useNavigate } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { COPROPIETARIOS_MOCK, eliminarPersona } from '../../constants/copropietariosMock';
 import { deptoDePersona } from '../../constants/edificioMock';
@@ -28,6 +29,9 @@ function chipSx(tipo) {
 // Botones de accion de una persona (tabla y tarjetas)
 function Acciones({ persona, onEliminar }) {
   const navigate = useNavigate();
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('copropietarios');
   return (
     <>
       <Tooltip title="Ver detalle">
@@ -35,6 +39,7 @@ function Acciones({ persona, onEliminar }) {
           <VisibilityIcon />
         </IconButton>
       </Tooltip>
+      {gestiona && (<>
       <Tooltip title="Editar">
         <IconButton color="primary" onClick={() => navigate(`/copropietarios/${persona.id}/editar`)}>
           <EditIcon />
@@ -45,6 +50,7 @@ function Acciones({ persona, onEliminar }) {
           <DeleteIcon />
         </IconButton>
       </Tooltip>
+      </>)}
     </>
   );
 }
@@ -61,6 +67,9 @@ function efectoEnDepto(p) {
 
 export default function Copropietarios() {
   const navigate = useNavigate();
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('copropietarios');
   const [personas, setPersonas] = useState(() => [...COPROPIETARIOS_MOCK]);
   const [eliminando, setEliminando] = useState(null);
   const [mensaje, setMensaje] = useState('');
@@ -85,6 +94,7 @@ export default function Copropietarios() {
 
       {mensaje && <Alert severity="success" onClose={() => setMensaje('')} sx={{ mb: 2 }}>{mensaje}</Alert>}
 
+      {gestiona && (<>
       <Box sx={{ display: 'flex', justifyContent: { xs: 'stretch', md: 'flex-end' }, mb: 3 }}>
         <Button
           variant="contained"
@@ -95,6 +105,7 @@ export default function Copropietarios() {
           Registrar persona
         </Button>
       </Box>
+      </>)}
 
       {/* VISTA ESCRITORIO: tabla */}
       <Paper sx={{ p: 2, borderRadius: 3, display: { xs: 'none', md: 'block' } }}>

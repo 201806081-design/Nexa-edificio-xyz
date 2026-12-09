@@ -17,6 +17,7 @@ import PaidIcon from '@mui/icons-material/Paid';
 import { useLocation } from 'react-router-dom';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import {
     PAGOS_PERSONAL_MOCK, PLANILLA_MOCK, RESUMEN_PAGOS_PERSONAL, RESUMEN_PLANILLA,
@@ -79,6 +80,9 @@ const recalcularResumenes = () => {
 };
 
 export default function HistorialPagos() {
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('personal.historialPagos');
     const location = useLocation();
 
     // Periodos dinamicos: salen de la fecha del sistema. Default = mas reciente.
@@ -402,10 +406,12 @@ export default function HistorialPagos() {
 
             {/* Barra de acciones (al nivel de Planilla) */}
             <Box sx={{ display: 'flex', gap: 1.5, justifyContent: { xs: 'stretch', md: 'flex-end' }, flexWrap: 'wrap', mb: 2 }}>
+                {gestiona && (<>
                 <Button variant="contained" startIcon={<AddIcon />} onClick={abrirRegistrar}
                     sx={{ width: { xs: '100%', md: 'auto' } }}>
                     Registrar pago
                 </Button>
+                </>)}
             </Box>
 
             {/* Tarjetas de resumen (reactivas al periodo seleccionado) */}
@@ -536,7 +542,7 @@ export default function HistorialPagos() {
                         <ListItemIcon><VisibilityIcon fontSize="small" /></ListItemIcon>
                         <ListItemText>Ver detalle</ListItemText>
                     </MenuItem>
-                    {filaMenu?.estado === 'Pendiente' && (
+                    {gestiona && filaMenu?.estado === 'Pendiente' && (
                         <MenuItem onClick={() => pagarPendiente(filaMenu)}>
                             <ListItemIcon><PaidIcon fontSize="small" sx={{ color: '#2E9D78' }} /></ListItemIcon>
                             <ListItemText>Pagar</ListItemText>
@@ -786,7 +792,7 @@ export default function HistorialPagos() {
                     )}
                 </DialogContent>
                 <DialogActions sx={{ p: 2 }}>
-                    {detalleSel?.estado === 'Pendiente' && (
+                    {gestiona && detalleSel?.estado === 'Pendiente' && (
                         <Button variant="outlined" startIcon={<PaidIcon />} onClick={() => pagarPendiente(detalleSel)}>Pagar</Button>
                     )}
                     <Button variant="contained" onClick={() => setDetalleAbierto(false)}>Cerrar</Button>

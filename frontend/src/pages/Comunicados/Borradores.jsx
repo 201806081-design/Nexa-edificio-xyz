@@ -16,6 +16,7 @@ import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import EmailIcon from '@mui/icons-material/Email';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import { useNavigate } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { BORRADORES_MOCK, eliminarBorrador, grupoPorId } from '../../constants/comunicadosMock';
 
@@ -59,6 +60,9 @@ function Extras({ b }) {
 
 export default function Borradores() {
     const navigate = useNavigate();
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('comunicados.borradores');
     const [busqueda, setBusqueda] = useState('');
     const [aEliminar, setAEliminar] = useState(null);
     const [snack, setSnack] = useState({ open: false, msg: '' });
@@ -84,7 +88,7 @@ export default function Borradores() {
         setTick((t) => t + 1);
     };
 
-    const acciones = (b) => (
+    const acciones = (b) => (gestiona &&
         <>
             <Tooltip title="Continuar editando">
                 <IconButton color="primary" size="small" onClick={() => continuar(b)}><EditIcon fontSize="small" /></IconButton>
@@ -104,10 +108,12 @@ export default function Borradores() {
                     Comunicados guardados sin enviar. Continua editandolos o eliminalos.
                 </Typography>
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    {gestiona && (<>
                     <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/comunicados/elaborar')}
                         sx={{ width: { xs: '100%', md: 'auto' } }}>
                         Nuevo comunicado
                     </Button>
+                    </>)}
                 </Box>
             </Box>
 

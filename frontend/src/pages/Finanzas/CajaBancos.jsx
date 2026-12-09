@@ -16,6 +16,7 @@ import SyncIcon from '@mui/icons-material/Sync';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import FlagIcon from '@mui/icons-material/Flag';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { useAuth } from '../../hooks/useAuth';
 import LibroCuenta from './cajaBancos/LibroCuenta';
@@ -90,6 +91,9 @@ function Dato({ etiqueta, valor }) {
 
 export default function CajaBancos() {
     const navigate = useNavigate();
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('finanzas.cajaBancos');
     const location = useLocation();
     const { user } = useAuth();
 
@@ -229,6 +233,7 @@ export default function CajaBancos() {
             {tab === 'caja' && (
                 <Box>
                     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: { sm: 'flex-end' }, mb: 2 }}>
+                        {gestiona && (<>
                         <Button variant="outlined" startIcon={<FlagIcon />} sx={botonSecundarioSx} onClick={() => setDialogoApertura(true)}>
                             Saldo de apertura
                         </Button>
@@ -240,6 +245,7 @@ export default function CajaBancos() {
                             onClick={() => setDialogoArqueo(true)}>
                             Arqueo de caja
                         </Button>
+                        </>)}
                     </Box>
 
                     <Alert severity="info" icon={false} sx={{ bgcolor: '#E4EEF5', color: 'text.primary', mb: 2 }}>
@@ -312,10 +318,12 @@ export default function CajaBancos() {
                                 ))}
                             </Select>
                         </Box>
+                        {gestiona && (<>
                         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialogoCuenta(true)}
                             sx={{ width: { xs: '100%', sm: 'auto' }, py: 1.6 }}>
                             Registrar cuenta bancaria
                         </Button>
+                        </>)}
                     </Paper>
 
                     {datos.sinCuenta.cantidad > 0 && (
@@ -342,16 +350,18 @@ export default function CajaBancos() {
                                     </Box>
                                 </Box>
                                 <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', width: { xs: '100%', sm: 'auto' } }}>
-                                    {!cuentaEsPrincipal && (
+                                    {gestiona && !cuentaEsPrincipal && (
                                         <Button variant="outlined" startIcon={<StarBorderIcon />} sx={botonSecundarioSx}
                                             onClick={() => setConfirmarPrincipal(true)}>
                                             Usar como principal
                                         </Button>
                                     )}
+                                    {gestiona && (<>
                                     <Button variant="outlined" color="error" startIcon={<DeleteOutlinedIcon />} sx={{ width: { xs: '100%', sm: 'auto' } }}
                                         onClick={() => setConfirmarEliminar(true)}>
                                         Eliminar
                                     </Button>
+                                    </>)}
                                 </Box>
                             </Box>
                             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' }, gap: 2, mt: 2 }}>
@@ -380,6 +390,7 @@ export default function CajaBancos() {
                     {cuenta && (
                         <>
                             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: { sm: 'flex-end' }, mb: 2 }}>
+                                {gestiona && (<>
                                 <Button variant="outlined" startIcon={<SyncIcon />} sx={botonSecundarioSx}
                                     onClick={() => navigate('/finanzas/caja-bancos/conciliacion', { state: { cuentaId: cuenta.id } })}>
                                     Conciliar movimientos
@@ -388,6 +399,7 @@ export default function CajaBancos() {
                                     onClick={() => setDialogoMovimiento(TIPOS_MOV_BANCARIO.COMISION)}>
                                     Registrar movimiento bancario
                                 </Button>
+                                </>)}
                             </Box>
                             <LibroCuenta
                                 libro={datos.libroBanco}

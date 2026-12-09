@@ -23,7 +23,8 @@ const chipEstado = (estado) => {
 //     (recien ahi se descuenta la deuda) o los rechaza con un motivo.
 //   - Solicitudes de plan de cuotas: se aprueban creando el plan (Crear plan de
 //     cuotas, con lo que pidio el residente ya cargado) o se rechazan con un motivo.
-export default function PorConfirmar({ onCambio }) {
+// gestiona = nivel Gestionar de Pagos: sin el, solo se ven los pagos y solicitudes
+export default function PorConfirmar({ onCambio, gestiona = true }) {
     const navigate = useNavigate();
     const [rechazo, setRechazo] = useState(null); // { tipo: 'pago' | 'solicitud', item }
     const [motivo, setMotivo] = useState('');
@@ -101,7 +102,7 @@ export default function PorConfirmar({ onCambio }) {
                                         {p.motivo && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{p.motivo}</Typography>}
                                     </TableCell>
                                     <TableCell align="center">
-                                        {p.estado === 'Por confirmar' ? (
+                                        {gestiona && p.estado === 'Por confirmar' ? (
                                             <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
                                                 <Button size="small" variant="contained" color="success" onClick={() => confirmar(p)}>Confirmar</Button>
                                                 <Button size="small" variant="outlined" color="error" onClick={() => abrirRechazo('pago', p)}>Rechazar</Button>
@@ -162,7 +163,7 @@ export default function PorConfirmar({ onCambio }) {
                                         {s.motivo && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{s.motivo}</Typography>}
                                     </TableCell>
                                     <TableCell align="center">
-                                        {s.estado === 'Pendiente' ? (
+                                        {gestiona && s.estado === 'Pendiente' ? (
                                             <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
                                                 <Button size="small" variant="contained"
                                                     onClick={() => navigate('/finanzas/pagos/plan-cuotas', { state: { solicitudId: s.id, deptoSolicitud: s.depto } })}>

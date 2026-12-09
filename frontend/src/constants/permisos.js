@@ -65,10 +65,36 @@ export const PANTALLAS = [
 
 export const GRUPOS = [...new Set(PANTALLAS.map((p) => p.grupo))];
 
+// ------------------------------------------------------------
+//  DOS NIVELES POR PANTALLA: VER Y GESTIONAR
+//  - Ver: entra a la pantalla y consulta (lo que da la clave de la pantalla).
+//  - Gestionar: ademas puede hacer las acciones de administracion de esa pantalla
+//    (generar expensas, registrar pagos, editar, eliminar, aprobar...).
+//    Su permiso es la clave + ':gestionar' (ej. 'finanzas.expensas:gestionar').
+//  Directorio y Consulta arrancan solo con Ver: consultan pero no modifican.
+//  El Residente no tiene Gestionar: sus acciones propias (pagar su expensa, reservar,
+//  reportar un incidente) no son de administracion y no dependen de este nivel.
+// ------------------------------------------------------------
+const GESTIONABLES = [
+  'usuarios', 'permisos', 'copropietarios', 'unidades',
+  'finanzas.expensas', 'finanzas.pagos', 'finanzas.ingresosGastos', 'finanzas.cajaBancos', 'finanzas.mora',
+  'personal.empleados', 'personal.planilla', 'personal.historialPagos',
+  'comunicados.elaborar', 'comunicados.enviados', 'comunicados.borradores',
+  'reservas', 'agenda', 'mantenimiento', 'incidentes',
+];
+export const SUFIJO_GESTION = ':gestionar';
+export const claveGestion = (clave) => `${clave}${SUFIJO_GESTION}`;
+export const esGestionable = (clave) => GESTIONABLES.includes(clave);
+// Roles que nunca tienen el nivel Gestionar
+const ROLES_SIN_GESTION = ['Residente'];
+export const rolPuedeGestionar = (rol) => !ROLES_SIN_GESTION.includes(rol);
+
 // Pantallas que se le pueden dar a un rol (las de soloRoles son solo para esos roles)
 export const pantallasDeRol = (rol) => PANTALLAS.filter((p) => !p.soloRoles || p.soloRoles.includes(rol));
 
 export const pantallaPorClave = (clave) => PANTALLAS.find((p) => p.clave === clave) ?? null;
+
+const gestionDe = (claves) => claves.filter(esGestionable).map(claveGestion);
 
 const clavesDe = (...grupos) => PANTALLAS.filter((p) => grupos.includes(p.grupo) && !p.soloRoles).map((p) => p.clave);
 
@@ -76,7 +102,10 @@ const clavesDe = (...grupos) => PANTALLAS.filter((p) => grupos.includes(p.grupo)
 //  - Inicio: es la pantalla a la que se entra despues del login (todos los roles).
 //  - Administrador: tiene todo por defecto y no se puede cambiar.
 export const PERMISOS_FIJOS = {
-  [ROLES.ADMINISTRADOR]: pantallasDeRol(ROLES.ADMINISTRADOR).map((p) => p.clave),
+  [ROLES.ADMINISTRADOR]: [
+    ...pantallasDeRol(ROLES.ADMINISTRADOR).map((p) => p.clave),
+    ...gestionDe(pantallasDeRol(ROLES.ADMINISTRADOR).map((p) => p.clave)),
+  ],
   [ROLES.DIRECTORIO]: ['inicio'],
   [ROLES.CONSULTA]: ['inicio'],
   [ROLES.RESIDENTE]: ['inicio'],
@@ -86,7 +115,12 @@ export const esPermisoFijo = (rol, clave) => (PERMISOS_FIJOS[rol] ?? []).include
 
 // Permisos con los que arranca el sistema (el Administrador los cambia en "Permisos por rol")
 export const PERMISOS_INICIALES = {
-  [ROLES.ADMINISTRADOR]: pantallasDeRol(ROLES.ADMINISTRADOR).map((p) => p.clave),
+  [ROLES.ADMINISTRADOR]: [
+    ...pantallasDeRol(ROLES.ADMINISTRADOR).map((p) => p.clave),
+    ...gestionDe(pantallasDeRol(ROLES.ADMINISTRADOR).map((p) => p.clave)),
+  ],
+  // Directorio (miembros del directorio) y Consulta (contador, auditor): solo Ver.
+  // Consultan el edificio, las finanzas y los reportes, pero no generan, registran ni editan.
   [ROLES.DIRECTORIO]: ['inicio', ...clavesDe('Edificio', 'Finanzas', 'Reportes')],
   [ROLES.CONSULTA]: ['inicio', ...clavesDe('Edificio', 'Finanzas', 'Reportes')],
   // Copropietarios e inquilinos: solo lo de su departamento y en modo lectura
@@ -97,10 +131,16 @@ export const PERMISOS_INICIALES = {
   ],
 };
 
-// Deja la lista de un rol limpia: solo claves validas, sin repetidos y con sus fijos
+// Deja la lista de un rol limpia: solo claves validas, sin repetidos y con sus fijos.
+// Gestionar sin Ver no tiene sentido: si se marca Gestionar, Ver queda marcado.
 export const normalizarPermisos = (rol, claves) => {
   const set = new Set([...(PERMISOS_FIJOS[rol] ?? []), ...claves]);
-  return pantallasDeRol(rol).map((p) => p.clave).filter((c) => set.has(c));
+  const pantallas = pantallasDeRol(rol).map((p) => p.clave);
+  pantallas.forEach((c) => { if (set.has(claveGestion(c))) set.add(c); });
+  const gestion = rolPuedeGestionar(rol)
+    ? pantallas.filter((c) => esGestionable(c) && set.has(c) && set.has(claveGestion(c))).map(claveGestion)
+    : [];
+  return [...pantallas.filter((c) => set.has(c)), ...gestion];
 };
 
 // Menu segun lo que el rol puede ver. Devuelve, en orden:

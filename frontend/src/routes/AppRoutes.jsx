@@ -78,33 +78,33 @@ export default function AppRoutes() {
       <Route path="/permisos" element={<ProtectedRoute pantalla="permisos"><Permisos /></ProtectedRoute>} />
 
       <Route path="/copropietarios" element={<ProtectedRoute pantalla="copropietarios"><Copropietarios /></ProtectedRoute>} />
-      <Route path="/copropietarios/registrar" element={<ProtectedRoute pantalla="copropietarios"><RegistrarPersona /></ProtectedRoute>} />
+      <Route path="/copropietarios/registrar" element={<ProtectedRoute pantalla="copropietarios" gestionar><RegistrarPersona /></ProtectedRoute>} />
       <Route path="/copropietarios/:id" element={<ProtectedRoute pantalla="copropietarios"><DetallePersona /></ProtectedRoute>} />
-      <Route path="/copropietarios/:id/editar" element={<ProtectedRoute pantalla="copropietarios"><EditarPersona /></ProtectedRoute>} />
+      <Route path="/copropietarios/:id/editar" element={<ProtectedRoute pantalla="copropietarios" gestionar><EditarPersona /></ProtectedRoute>} />
 
       <Route path="/unidades" element={<ProtectedRoute pantalla="unidades"><Unidades /></ProtectedRoute>} />
-      <Route path="/unidades/registrar" element={<ProtectedRoute pantalla="unidades"><RegistrarUnidad /></ProtectedRoute>} />
+      <Route path="/unidades/registrar" element={<ProtectedRoute pantalla="unidades" gestionar><RegistrarUnidad /></ProtectedRoute>} />
       <Route path="/unidades/historial" element={<ProtectedRoute pantalla="unidades"><HistorialOcupantes /></ProtectedRoute>} />
       <Route path="/unidades/:id" element={<ProtectedRoute pantalla="unidades"><DetalleUnidad /></ProtectedRoute>} />
-      <Route path="/unidades/:id/editar" element={<ProtectedRoute pantalla="unidades"><EditarUnidad /></ProtectedRoute>} />
+      <Route path="/unidades/:id/editar" element={<ProtectedRoute pantalla="unidades" gestionar><EditarUnidad /></ProtectedRoute>} />
 
       <Route path="/finanzas" element={<ProtectedRoute pantalla="finanzas.resumen"><GestionFinanciera /></ProtectedRoute>} />
       {/* El Dashboard financiero se unio al Resumen */}
       <Route path="/finanzas/dashboard" element={<Navigate to="/finanzas" replace />} />
       <Route path="/finanzas/expensas" element={<ProtectedRoute pantalla="finanzas.expensas"><Expensas /></ProtectedRoute>} />
       <Route path="/finanzas/pagos" element={<ProtectedRoute pantalla="finanzas.pagos"><Pagos /></ProtectedRoute>} />
-      <Route path="/finanzas/pagos/registrar" element={<ProtectedRoute pantalla="finanzas.pagos"><RegistrarPago /></ProtectedRoute>} />
+      <Route path="/finanzas/pagos/registrar" element={<ProtectedRoute pantalla="finanzas.pagos" gestionar><RegistrarPago /></ProtectedRoute>} />
       <Route path="/finanzas/pagos/registrado" element={<ProtectedRoute pantalla="finanzas.pagos"><PagoRegistrado /></ProtectedRoute>} />
       <Route path="/finanzas/pagos/conciliacion" element={<Navigate to="/finanzas/caja-bancos/conciliacion" replace />} />
-      <Route path="/finanzas/pagos/anticipo" element={<ProtectedRoute pantalla="finanzas.pagos"><RegistrarAnticipo /></ProtectedRoute>} />
+      <Route path="/finanzas/pagos/anticipo" element={<ProtectedRoute pantalla="finanzas.pagos" gestionar><RegistrarAnticipo /></ProtectedRoute>} />
       <Route path="/finanzas/pagos/anticipo/registrado" element={<ProtectedRoute pantalla="finanzas.pagos"><AnticipoRegistrado /></ProtectedRoute>} />
       {/* 5.2 Pagos parciales en cuotas */}
-      <Route path="/finanzas/pagos/plan-cuotas" element={<ProtectedRoute pantalla="finanzas.pagos"><CrearPlanCuotas /></ProtectedRoute>} />
-      <Route path="/finanzas/configuracion" element={<ProtectedRoute pantalla="finanzas.expensas"><ConfiguracionFinanciera /></ProtectedRoute>} />
-      <Route path="/finanzas/expensas/generar" element={<ProtectedRoute pantalla="finanzas.expensas"><GenerarExpensas /></ProtectedRoute>} />
+      <Route path="/finanzas/pagos/plan-cuotas" element={<ProtectedRoute pantalla="finanzas.pagos" gestionar><CrearPlanCuotas /></ProtectedRoute>} />
+      <Route path="/finanzas/configuracion" element={<ProtectedRoute pantalla="finanzas.expensas" gestionar><ConfiguracionFinanciera /></ProtectedRoute>} />
+      <Route path="/finanzas/expensas/generar" element={<ProtectedRoute pantalla="finanzas.expensas" gestionar><GenerarExpensas /></ProtectedRoute>} />
       <Route path="/finanzas/estado-cuenta" element={<ProtectedRoute pantalla="finanzas.estadoCuenta"><EstadoCuenta /></ProtectedRoute>} />
       <Route path="/finanzas/ingresos-gastos" element={<ProtectedRoute pantalla="finanzas.ingresosGastos"><IngresosGastos /></ProtectedRoute>} />
-      <Route path="/finanzas/ingresos-gastos/registrar" element={<ProtectedRoute pantalla="finanzas.ingresosGastos"><RegistrarMovimiento /></ProtectedRoute>} />
+      <Route path="/finanzas/ingresos-gastos/registrar" element={<ProtectedRoute pantalla="finanzas.ingresosGastos" gestionar><RegistrarMovimiento /></ProtectedRoute>} />
       <Route path="/finanzas/ingresos-gastos/:id" element={<ProtectedRoute pantalla="finanzas.ingresosGastos"><DetalleMovimiento /></ProtectedRoute>} />
       <Route path="/finanzas/flujo-caja" element={<Navigate to="/reportes/flujo-caja" replace />} />
       <Route path="/finanzas/caja-bancos" element={<ProtectedRoute pantalla="finanzas.cajaBancos"><CajaBancos /></ProtectedRoute>} />
@@ -118,7 +118,7 @@ export default function AppRoutes() {
       <Route path="/personal/historial-pagos" element={<ProtectedRoute pantalla="personal.historialPagos"><HistorialPagos /></ProtectedRoute>} />
 
       {/* HU-CO-01 Comunicados */}
-      <Route path="/comunicados/elaborar" element={<ProtectedRoute pantalla="comunicados.elaborar"><Elaborar /></ProtectedRoute>} />
+      <Route path="/comunicados/elaborar" element={<ProtectedRoute pantalla="comunicados.elaborar" gestionar><Elaborar /></ProtectedRoute>} />
       <Route path="/comunicados/enviados" element={<ProtectedRoute pantalla="comunicados.enviados"><Enviados /></ProtectedRoute>} />
       <Route path="/comunicados/borradores" element={<ProtectedRoute pantalla="comunicados.borradores"><Borradores /></ProtectedRoute>} />
       <Route path="/comunicados/recibidos" element={<ProtectedRoute pantalla="comunicados.recibidos"><Recibidos /></ProtectedRoute>} />

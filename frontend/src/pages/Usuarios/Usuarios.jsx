@@ -9,6 +9,7 @@ import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import ManageAccountsIcon from '@mui/icons-material/ManageAccounts';
 import KeyIcon from '@mui/icons-material/Key';
 import DeleteIcon from '@mui/icons-material/Delete';
+import { usePermisos } from '../../hooks/usePermisos';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import CredencialesDialog from '../../components/CredencialesDialog';
 import { useAuth } from '../../hooks/useAuth';
@@ -65,6 +66,9 @@ function Vinculo({ usuario }) {
 
 export default function Usuarios() {
   const { user } = useAuth();
+// Nivel Gestionar de la pantalla: sin el, solo se consulta
+const { puedeGestionar } = usePermisos();
+const gestiona = puedeGestionar('usuarios');
   const [usuarios, setUsuarios] = useState(() => USUARIOS_MOCK.map((u) => ({ ...u })));
   const refrescar = () => setUsuarios(USUARIOS_MOCK.map((u) => ({ ...u }))); // tambien se ve en Personal > Empleados
   const [filtroRol, setFiltroRol] = useState(TODOS);
@@ -174,10 +178,12 @@ export default function Usuarios() {
         <Select size="small" value={filtroRol} onChange={(e) => setFiltroRol(e.target.value)} sx={{ minWidth: 200 }}>
           {[TODOS, ...Object.values(ROLES)].map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
         </Select>
+        {gestiona && (<>
         <Button variant="contained" startIcon={<PersonAddIcon />}
           onClick={() => { setNuevo(NUEVO_VACIO); setErrores({}); setNuevoAbierto(true); }}>
           Agregar usuario
         </Button>
+        </>)}
       </Box>
 
       <Paper sx={{ p: 2, borderRadius: 3, overflowX: 'auto' }}>
@@ -226,7 +232,7 @@ export default function Usuarios() {
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>
                   <Tooltip title={esYo(u) ? 'No puedes desactivar tu propia cuenta' : ''}>
                     <span>
-                      <Switch size="small" checked={u.activo} disabled={esYo(u)}
+                      <Switch size="small" checked={u.activo} disabled={esYo(u) || !gestiona}
                         onChange={(e) => ejecutar(() => cambiarEstado(u.id, e.target.checked))} />
                     </span>
                   </Tooltip>
@@ -235,9 +241,12 @@ export default function Usuarios() {
                   </Typography>
                 </TableCell>
                 <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                  <Tooltip title={u.rol === ROLES.RESIDENTE ? 'El rol de residente no se cambia' : 'Cambiar rol'}>
+                  {gestiona ? (<>
+                  <Tooltip title={u.rol === ROLES.RESIDENTE
+                    ? 'El rol de residente no se cambia'
+                    : u.enBackend ? 'Cuenta del servidor: su rol se cambia cuando el backend tenga esa opción' : 'Cambiar rol'}>
                     <span>
-                      <IconButton color="primary" onClick={() => abrirCambioRol(u)} disabled={u.rol === ROLES.RESIDENTE}>
+                      <IconButton color="primary" onClick={() => abrirCambioRol(u)} disabled={u.rol === ROLES.RESIDENTE || u.enBackend}>
                         <ManageAccountsIcon />
                       </IconButton>
                     </span>
@@ -257,6 +266,7 @@ export default function Usuarios() {
                       </IconButton>
                     </span>
                   </Tooltip>
+                  </>) : <Typography variant="caption" color="text.secondary">Solo lectura</Typography>}
                 </TableCell>
               </TableRow>
             ))}

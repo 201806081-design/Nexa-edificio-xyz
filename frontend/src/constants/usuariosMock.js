@@ -146,6 +146,8 @@ export const cambiarRol = (id, rol) => {
     const u = buscar(id);
     if (!u) return 'Usuario no encontrado';
     if (u.rol === rol) return null;
+    // usuario1..3 se validan en el backend: alli se guarda su rol (todavia no hay endpoint para cambiarlo)
+    if (u.enBackend) return 'Esta cuenta esta en el servidor: su rol se cambiara cuando el backend tenga esa opcion.';
     if (rol === ROLES.ADMINISTRADOR && empleadoDeUsuario(u)?.cargo !== 'Administrador') {
         return 'El Administrador debe ser un empleado con cargo Administrador. Registralo en Personal y su cuenta se crea sola.';
     }
